@@ -1151,7 +1151,7 @@ let si = 2;
     const old = hudSp.material.map; hudSp.material.map = new THREE.CanvasTexture(hudCv); hudSp.material.needsUpdate = true; if (old) old.dispose();
     const k = 0.05 / 70; hudSp.scale.set(w * k, hh * k, 1); hudSp.visible = true; hudT = performance.now() + (lines.length > 1 ? 4500 : 1800);
   }
-  const VR_HELP = "왼쪽 스틱: 바라보는 쪽으로 날기 · 오른쪽 스틱: 돌리기·확대\nA 이름 · B 보조선 · X 궤도 · Y 별자리 · 그립: 시간 ⏪⏩";
+  const VR_HELP = "트리거: 가리키는 쪽으로 날기 · 왼쪽 스틱: 확대 · 오른쪽 스틱: 돌리기\nA 이름 · B 보조선 · X 궤도 · Y 별자리 · 그립: 시간 ⏪⏩ (둘 다: 지금)";
   const onOff = id => $(id).classList.contains("on") ? "켬" : "끔";
   // 컨트롤러: 스틱은 돌리기·확대, 버튼은 옵션 (A/B 오른손, X/Y 왼손)
   const vrPrev = new Map();
@@ -1167,26 +1167,27 @@ let si = 2;
       if (pressed(4)) { if (right) { $("cName").click(); vrToast("이름 " + onOff("cName")); } else { $("cOrbit").click(); vrToast("궤도 " + onOff("cOrbit")); } }
       if (pressed(5)) { if (right) { $("cLine").click(); vrToast("보조선 " + onOff("cLine")); } else { $("cCon").click(); vrToast("별자리 " + onOff("cCon")); } }
       if (pressed(3)) { if (right) { focus = null; flyOff.set(0, 0, 0); targetLogD = 11.0; vrToast("처음 자리 · 우주 전체로"); } else { $("cCmb").click(); vrToast("우주 배경 복사 " + onOff("cCmb")); } }
-      if (pressed(0) && !right) vrToast(VR_HELP);   // 왼손 트리거: 버튼 안내
-      // 시간: 그립(가운데손가락) 오른손 = 빨리 앞으로, 왼손 = 뒤로 · 오른손 트리거 = 지금으로
+
+      // 시간: 그립(가운데손가락) 오른손 = 빨리 앞으로, 왼손 = 뒤로 · 두 그립을 함께 쥐면 지금으로
       const solarT = logD < 0.5 && $("sF"), tB = solarT ? "sB" : "cgBack", tF = solarT ? "sF" : "cgFwd", tLab = () => ($(solarT ? "solLab" : "cosTimeLab") || {}).textContent || "";
-      if (pressed(1)) { $(right ? tF : tB).click(); setTimeout(() => vrToast((right ? "⏩ " : "⏪ ") + tLab()), 300); }
-      if (pressed(0) && right) { if (solarT && window.__solNow) window.__solNow(); $("cgNow").click(); setTimeout(() => vrToast("⏺ 지금 · " + tLab()), 300); }
+      const other = [...ss.inputSources].find(o => o !== src && o.gamepad), both = other && other.gamepad.buttons[1] && other.gamepad.buttons[1].pressed;
+      if (pressed(1) && !both) { $(right ? tF : tB).click(); setTimeout(() => vrToast((right ? "⏩ " : "⏪ ") + tLab()), 300); }
+      if (pressed(1) && both) { if (solarT && window.__solNow) window.__solNow(); $("cgNow").click(); setTimeout(() => vrToast("⏺ 지금 · " + tLab()), 300); }
+      // 트리거를 당기고 있으면 그 손이 가리키는 쪽으로 날아가요 (슈퍼맨처럼). 세게 당길수록 빨라요
+      const tv = gp.buttons[0] ? gp.buttons[0].value : 0;
+      if (tv > 0.1 && src.targetRaySpace) {
+        const fr = renderer.xr.getFrame && renderer.xr.getFrame(), rs = renderer.xr.getReferenceSpace();
+        const pose = fr && rs ? fr.getPose(src.targetRaySpace, rs) : null;
+        if (pose) {
+          const q = pose.transform.orientation, dir = new THREE.Vector3(0, 0, -1).applyQuaternion(new THREE.Quaternion(q.x, q.y, q.z, q.w)).applyQuaternion(cam.quaternion);
+          flyOff.addScaledVector(dir, Math.pow(10, logD) * 0.015 * tv * tv); focus = null;
+        }
+      }
       vrPrev.set(src, gp.buttons.map(b => b.pressed));
       if (gp.axes.length < 4) continue;
       const x = gp.axes[2], y = gp.axes[3], dz = v => Math.abs(v) < 0.15 ? 0 : v;
-      if (src.handedness === "left") {
-        // 왼쪽 스틱: 바라보는 쪽으로 날기 (앞뒤·옆). 빠르기는 지금 보는 크기에 맞춰요 → 태양계든 은하든 같은 느낌
-        if (dz(x) || dz(y)) {
-          const xc = renderer.xr.getCamera(), f = new THREE.Vector3(); xc.getWorldDirection(f);
-          const r = new THREE.Vector3().crossVectors(f, new THREE.Vector3(0, 1, 0)).normalize();
-          const mv = f.multiplyScalar(-dz(y)).addScaledVector(r, dz(x)).applyQuaternion(cam.quaternion);
-          flyOff.addScaledVector(mv, Math.pow(10, logD) * 0.012); focus = null;
-        }
-      } else {   // 오른쪽 스틱: 좌우 = 돌리기, 위아래 = 확대·축소
-        yaw -= dz(x) * 0.03;
-        if (dz(y)) { logD = Math.min(11.3, Math.max(MIN_LOG, logD + dz(y) * 0.03)); targetLogD = null; }
-      }
+      if (src.handedness === "left") { if (dz(y)) { logD = Math.min(11.3, Math.max(MIN_LOG, logD + dz(y) * 0.03)); targetLogD = null; } }   // 왼쪽 스틱: 확대·축소
+      else { yaw -= dz(x) * 0.03; pitch = Math.max(-1.55, Math.min(1.55, pitch - dz(y) * 0.03)); }                                       // 오른쪽 스틱: 돌리기
     }
   }
   // VR 기기(퀘스트 등)에서는 오른쪽 아래에 늘 'VR로 보기' 버튼이 떠요 (빅뱅 중에도)
