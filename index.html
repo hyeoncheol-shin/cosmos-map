@@ -1149,7 +1149,7 @@ let si = 2;
     const old = hudSp.material.map; hudSp.material.map = new THREE.CanvasTexture(hudCv); hudSp.material.needsUpdate = true; if (old) old.dispose();
     const k = 0.05 / 70; hudSp.scale.set(w * k, hh * k, 1); hudSp.visible = true; hudT = performance.now() + (lines.length > 1 ? 4500 : 1800);
   }
-  const VR_HELP = "A 이름 · B 보조선 · X 궤도 · Y 별자리\n스틱 누르기: 왼쪽 배경 복사 · 오른쪽 처음으로";
+  const VR_HELP = "A 이름 · B 보조선 · X 궤도 · Y 별자리\n그립: 시간 ⏪ 왼손 · 오른손 ⏩ · 오른손 트리거: 지금";
   const onOff = id => $(id).classList.contains("on") ? "켬" : "끔";
   // 컨트롤러: 스틱은 돌리기·확대, 버튼은 옵션 (A/B 오른손, X/Y 왼손)
   const vrPrev = new Map();
@@ -1166,7 +1166,10 @@ let si = 2;
       if (pressed(5)) { if (right) { $("cLine").click(); vrToast("보조선 " + onOff("cLine")); } else { $("cCon").click(); vrToast("별자리 " + onOff("cCon")); } }
       if (pressed(3)) { if (right) { focus = null; targetLogD = 11.0; vrToast("우주 전체로"); } else { $("cCmb").click(); vrToast("우주 배경 복사 " + onOff("cCmb")); } }
       if (pressed(0) && !right) vrToast(VR_HELP);   // 왼손 트리거: 버튼 안내
-      if (pressed(0) && right) { vrDbg = (vrDbg + 1) % 4; vrToast(DBG[vrDbg]); }   // 오른손 트리거: 검은 네모 찾기용 진단
+      // 시간: 그립(가운데손가락) 오른손 = 빨리 앞으로, 왼손 = 뒤로 · 오른손 트리거 = 지금으로
+      const solarT = logD < 0.5 && $("sF"), tB = solarT ? "sB" : "cgBack", tF = solarT ? "sF" : "cgFwd", tLab = () => ($(solarT ? "solLab" : "cosTimeLab") || {}).textContent || "";
+      if (pressed(1)) { $(right ? tF : tB).click(); setTimeout(() => vrToast((right ? "⏩ " : "⏪ ") + tLab()), 300); }
+      if (pressed(0) && right) { if (solarT && window.__solNow) window.__solNow(); $("cgNow").click(); setTimeout(() => vrToast("⏺ 지금 · " + tLab()), 300); }
       vrPrev.set(src, gp.buttons.map(b => b.pressed));
       if (gp.axes.length < 4) continue;
       const x = gp.axes[2], y = gp.axes[3], dz = v => Math.abs(v) < 0.15 ? 0 : v;
@@ -1516,6 +1519,7 @@ let si = 2;
   $("sB").onclick = () => { si = Math.max(0, si - 1); viewer.clock.mult = SP[si][0]; };
   $("sF").onclick = () => { si = Math.min(SP.length - 1, si + 1); viewer.clock.mult = SP[si][0]; };
   setInterval(show, 250);
+  window.__solNow = () => { si = 2; viewer.clock.mult = 1; viewer.clock.jd = Date.now() / 86400000 + 2440587.5; show(); };
 }
 </script>
 
