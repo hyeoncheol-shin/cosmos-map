@@ -551,7 +551,7 @@ let si = 2;
       g.putImageData(im, 0, 0);
     }
     const cmbTex = new THREE.CanvasTexture(cmbCanvas);
-    const shell = new THREE.Mesh(new THREE.SphereGeometry(RU, 64, 32), new THREE.MeshBasicMaterial({ map: cmbTex, side: THREE.BackSide, transparent: true, opacity: 0.55, depthWrite: false }));
+    const shell = new THREE.Mesh(new THREE.SphereGeometry(RU, 64, 32), new THREE.MeshBasicMaterial({ map: cmbTex, side: THREE.BackSide, depthWrite: false, transparent: true, opacity: 0.55, depthWrite: false }));
     L.cosmos.s.add(shell);
     window.__cmbShell = shell;
     lab("cosmos", "우주 배경 복사: 우주가 38만 살 때 나온 가장 오래된 빛 (무늬는 모형)", new THREE.Vector3(0, 0, RU), "model");
@@ -707,7 +707,8 @@ let si = 2;
     for (const q of pulseMats) { const f = ((tt / q.per + q.ph) % 1); q.m.size = f < 0.12 ? 8 : 2.5; }
     const W = innerWidth, H = innerHeight;
     if (!inXR) { renderer.setSize(W, H, false); cam.aspect = W / H; cam.updateProjectionMatrix(); }
-    renderer.clear();
+    if (!inXR) renderer.clear();
+    let xrFirst = true;   // VR: 지우기는 three.js가 VR 화면에 직접 하도록 맡겨요 (첫 그림은 색+깊이, 다음부터는 깊이만)
     updateSolar();
     const sunNow = sunGalPos(gT); sunMark.position.copy(sunNow); sunLab.pos.copy(sunNow);
     const D = Math.pow(10, logD);   // 광년
@@ -731,14 +732,16 @@ let si = 2;
       cam.near = d * 1e-4; cam.far = d * 1e4; cam.updateProjectionMatrix();
       }
       layerOpacity(ly.s, op);
-      if (inXR && vrDbg === 3) { cam.updateMatrixWorld(); ly.cam = cam.clone(); continue; }
+      if (inXR && vrDbg === 3) { cam.updateMatrixWorld(); ly.cam = cam.clone(); continue; }   // 진단 3: 아무것도 그리지 않아요
       if (inXR && vrDbg === 2) ly.s.traverse(o => { if (o.isLine || o.isMesh) { if (o.userData._dv === undefined) o.userData._dv = o.visible; o.visible = false; } });
       else ly.s.traverse(o => { if (o.userData._dv !== undefined) { o.visible = o.userData._dv; delete o.userData._dv; } });
       if (inXR) {
         cam.updateMatrixWorld(); ly.cam = cam.clone();   // 이름표 계산용 (렌더하면 cam이 머리 위치로 바뀌어요)
-        vrPlace(ly, d); cam.near = 0.02; cam.far = 1e6; renderer.render(ly.s, cam);
-      } else { renderer.render(ly.s, cam); ly.cam = cam.clone(); }
-      renderer.clearDepth();
+        vrPlace(ly, d); cam.near = 0.02; cam.far = 1e6;
+        renderer.autoClear = true; renderer.autoClearColor = xrFirst; renderer.autoClearDepth = true; renderer.autoClearStencil = xrFirst;
+        renderer.render(ly.s, cam); xrFirst = false;
+        renderer.autoClear = false; renderer.autoClearColor = true; renderer.autoClearStencil = true;
+      } else { renderer.render(ly.s, cam); ly.cam = cam.clone(); renderer.clearDepth(); }
     }
     // 이름표
     for (const o of labels) {
@@ -752,7 +755,7 @@ let si = 2;
     }
     if (window.__placeCard) window.__placeCard();
     if (inXR || labels.some(o => o._spr && o._spr.visible)) vrLabels();
-    if (inXR && hudSp.visible) { renderer.clearDepth(); renderer.render(hud, cam); }
+    if (inXR && hudSp.visible) { renderer.autoClear = true; renderer.autoClearColor = xrFirst; renderer.autoClearDepth = true; renderer.render(hud, cam); renderer.autoClear = false; renderer.autoClearColor = true; xrFirst = false; }
     // 크기 눈금
     const width = 2 * D * Math.tan(cam.fov * Math.PI / 360) * W / H;
     const fmt = n => n.toLocaleString("ko-KR", { maximumFractionDigits: n < 10 ? 1 : 0 });
