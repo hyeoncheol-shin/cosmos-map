@@ -817,7 +817,7 @@ let si = 2;
     }
     if (window.__placeCard) window.__placeCard();
     if (inXR || labels.some(o => o._spr && o._spr.visible)) vrLabels();
-    if (inXR && hudSp.visible) { renderer.autoClear = true; renderer.autoClearColor = xrFirst; renderer.autoClearDepth = true; renderer.render(hud, xrCam); renderer.autoClear = false; renderer.autoClearColor = true; xrFirst = false; }
+    if (inXR && (hudSp.visible || vrPanel.visible || lasers.size)) { renderer.autoClear = true; renderer.autoClearColor = xrFirst; renderer.autoClearDepth = true; renderer.render(hud, xrCam); renderer.autoClear = false; renderer.autoClearColor = true; xrFirst = false; }
     // 크기 눈금
     const width = 2 * D * Math.tan(cam.fov * Math.PI / 360) * W / H;
     const fmt = n => n.toLocaleString("ko-KR", { maximumFractionDigits: n < 10 ? 1 : 0 });
@@ -1211,7 +1211,88 @@ let si = 2;
     const old = hudSp.material.map; hudSp.material.map = new THREE.CanvasTexture(hudCv); hudSp.material.needsUpdate = true; if (old) old.dispose();
     const k = 0.05 / 70; hudSp.scale.set(w * k, hh * k, 1); hudSp.visible = true; hudT = performance.now() + (lines.length > 1 ? 4500 : 1800);
   }
-  const VR_HELP = "트리거: 가리키는 쪽으로 날기 · 왼쪽 스틱: 확대 · 오른쪽 스틱: 돌리기\n스틱 누르기: 왼쪽 🏠 태양계 · 오른쪽 다음 곳 · 그립: 시간 ⏪⏩";
+  // ===== VR 사진 보기: 천체 이름을 가리키고 트리거를 '톡' 누르면 사진과 설명이 눈앞에 떠요 =====
+  // 레이저(가리키는 선)가 이름에 닿으면 이름이 커져요 · 오른쪽 스틱 좌우: 사진 넘기기 · 아무 데나 톡: 닫기
+  const laserMat = new THREE.LineBasicMaterial({ color: 0x9fd0ff, transparent: true, opacity: 0.6 });
+  const lasers = new Map();
+  const vrPanel = new THREE.Group(); vrPanel.visible = false; hud.add(vrPanel);
+  const photoMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true }));
+  const textCv = document.createElement("canvas"); textCv.width = 1024; textCv.height = 560;
+  const textMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.8 * 560 / 1024), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(textCv), transparent: true }));
+  vrPanel.add(photoMesh, textMesh);
+  let panelP = null, panelAlbum = null, panelIdx = 0, panelFlipT = 0;
+  const texLd = new THREE.TextureLoader(); texLd.setCrossOrigin("anonymous");
+  function wrapText(g, t, maxW) {
+    const out = []; let line = "";
+    for (const ch of t) { if (g.measureText(line + ch).width > maxW) { out.push(line); line = ch.trim() ? ch : ""; } else line += ch; }
+    if (line) out.push(line); return out;
+  }
+  function drawPanelText(P, o, extra) {
+    const g = textCv.getContext("2d"); g.clearRect(0, 0, 1024, 560);
+    g.fillStyle = "rgba(14,16,24,.9)"; g.beginPath(); g.roundRect ? g.roundRect(0, 0, 1024, 560, 36) : g.rect(0, 0, 1024, 560); g.fill();
+    const F = "'Apple SD Gothic Neo','Noto Sans KR',sans-serif";
+    g.fillStyle = "#fff"; g.font = "700 54px " + F; g.fillText(P.t, 40, 80);
+    g.fillStyle = "#dfe6f5"; g.font = "400 36px " + F;
+    let y = 140; for (const l of wrapText(g, P.d || "", 944).slice(0, 7)) { g.fillText(l, 40, y); y += 50; }
+    g.fillStyle = "#9fb4d8"; g.font = "400 28px " + F;
+    const dt = o ? distText(o) : ""; if (dt) { g.fillText("📏 " + dt, 40, 500); }
+    if (extra) g.fillText(extra, 40, 540);
+    textMesh.material.map.needsUpdate = true;
+  }
+  function showPanelPhoto() {
+    photoMesh.visible = false;
+    if (!panelAlbum || !panelAlbum.length) return;
+    const a = panelAlbum[panelIdx], url = `https://images-assets.nasa.gov/image/${a.id}/${a.id}~medium.jpg`;
+    texLd.load(url, tex => {
+      if (photoMesh.material.map) photoMesh.material.map.dispose();
+      photoMesh.material.map = tex; photoMesh.material.needsUpdate = true;
+      const ar = tex.image.width / tex.image.height, h = 0.5, w = Math.min(0.9, h * ar);
+      photoMesh.scale.set(w, w / ar, 1); photoMesh.position.set(0, 0.2 + (w / ar) / 2, 0); photoMesh.visible = true;
+    }, undefined, () => { photoMesh.visible = false; });
+    drawPanelText(panelP, panelO, panelAlbum.length > 1 ? `📷 ${panelIdx + 1} / ${panelAlbum.length} · 오른쪽 스틱 좌우로 넘기기 · 사진: NASA` : "사진: NASA");
+  }
+  let panelO = null;
+  function openVrPanel(o) {
+    const P = photoFor(o) || descFor(o); if (!P) return;
+    panelP = P; panelO = o; panelAlbum = null; panelIdx = 0;
+    // 지금 머리 앞 1.3m, 눈높이에 띄우고 나를 바라보게
+    const xc = renderer.xr.getCamera(), hp = new THREE.Vector3().setFromMatrixPosition(xc.matrixWorld), f = new THREE.Vector3(); xc.getWorldDirection(f); f.y = 0; f.normalize();
+    vrPanel.position.copy(hp).addScaledVector(f, 1.3).add(new THREE.Vector3(0, -0.25, 0)); vrPanel.lookAt(hp.x, vrPanel.position.y, hp.z);
+    textMesh.position.set(0, 0, 0); photoMesh.visible = false; vrPanel.visible = true;
+    drawPanelText(P, o, P.np ? "" : "사진을 불러오는 중…");
+    if (!P.np) loadAlbum(P).then(list => { if (panelP !== P) return; panelAlbum = list; showPanelPhoto(); });
+  }
+  function closeVrPanel() { vrPanel.visible = false; panelP = null; panelO = null; }
+  // 가리키는 이름 찾기: 레이저와 이름 사이 각도가 가장 작은 것 (3도 안)
+  function vrPick(origin, dir) {
+    let best = null, bestA = 0.055;
+    for (const o of labels) {
+      if (!o._spr || !o._spr.visible) continue;
+      const wp = o.pos.clone().applyMatrix4(L[o.layer].s.matrix), v = wp.sub(origin), dist = v.length(); if (dist < 0.05) continue;
+      const a = v.normalize().angleTo(dir); if (a < bestA) { bestA = a; best = o; }
+    }
+    return best;
+  }
+  let hoverO = null;
+  function vrPointer(src, pose, tv, prevPressed) {
+    const p = pose.transform.position, q = pose.transform.orientation;
+    const origin = new THREE.Vector3(p.x, p.y, p.z), dir = new THREE.Vector3(0, 0, -1).applyQuaternion(new THREE.Quaternion(q.x, q.y, q.z, q.w));
+    let ln = lasers.get(src);
+    if (!ln) { ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]), laserMat); hud.add(ln); lasers.set(src, ln); }
+    ln.position.copy(origin); ln.quaternion.set(q.x, q.y, q.z, q.w); ln.scale.setScalar(4); ln.visible = true;
+    const o = vrPick(origin, dir);
+    if (o !== hoverO) { if (hoverO && hoverO._spr) hoverO._spr.material.color.set(0xffffff); hoverO = o; if (o && o._spr) o._spr.material.color.set(0xffe27a); }
+    // 트리거 '톡' (0.3초 안에 떼기) = 고르기
+    const st = src._tap || (src._tap = {});
+    const down = tv > 0.5;
+    if (down && !st.down) { st.down = true; st.t = performance.now(); st.o = o; }
+    if (!down && st.down) {
+      st.down = false;
+      if (performance.now() - st.t < 300) { if (st.o) openVrPanel(st.o); else if (vrPanel.visible) closeVrPanel(); }
+    }
+    return o;
+  }
+  const VR_HELP = "이름을 가리키고 트리거 톡: 사진·설명 · 트리거 꾹: 날기\n왼쪽 스틱: 확대 · 오른쪽 스틱: 돌리기 · 스틱 누르기: 🏠 태양계 / 다음 곳";
   const onOff = id => $(id).classList.contains("on") ? "켬" : "끔";
   // 컨트롤러: 스틱은 돌리기·확대, 버튼은 옵션 (A/B 오른손, X/Y 왼손)
   const vrPrev = new Map();
@@ -1242,10 +1323,13 @@ let si = 2;
       if (pressed(1) && both) { if (solarT && window.__solNow) window.__solNow(); $("cgNow").click(); setTimeout(() => vrToast("⏺ 지금 · " + tLab()), 300); }
       // 트리거를 당기고 있으면 그 손이 가리키는 쪽으로 날아가요 (슈퍼맨처럼). 세게 당길수록 빨라요
       const tv = gp.buttons[0] ? gp.buttons[0].value : 0;
-      if (tv > 0.1 && src.targetRaySpace) {
-        const fr = renderer.xr.getFrame && renderer.xr.getFrame(), rs = renderer.xr.getReferenceSpace();
-        const pose = fr && rs ? fr.getPose(src.targetRaySpace, rs) : null;
-        if (pose) {
+      const fr0 = renderer.xr.getFrame && renderer.xr.getFrame(), rs0 = renderer.xr.getReferenceSpace();
+      const pose0 = fr0 && rs0 && src.targetRaySpace ? fr0.getPose(src.targetRaySpace, rs0) : null;
+      if (pose0) vrPointer(src, pose0, tv);
+      const holding = src._tap && src._tap.down && performance.now() - src._tap.t > 300;   // 꾹 누르고 있을 때만 날아요 (톡은 고르기)
+      if (tv > 0.1 && holding && pose0) {
+        const pose = pose0;
+        {
           const q = pose.transform.orientation, dir = new THREE.Vector3(0, 0, -1).applyQuaternion(new THREE.Quaternion(q.x, q.y, q.z, q.w)).applyQuaternion(cam.quaternion);
           flyOff.addScaledVector(dir, Math.pow(10, logD) * 0.015 * tv * tv); focus = null;
         }
@@ -1254,6 +1338,9 @@ let si = 2;
       if (gp.axes.length < 4) continue;
       const x = gp.axes[2], y = gp.axes[3], dz = v => Math.abs(v) < 0.15 ? 0 : v;
       if (src.handedness === "left") { if (dz(y)) { logD = Math.min(11.3, Math.max(MIN_LOG, logD + dz(y) * 0.03)); targetLogD = null; } }   // 왼쪽 스틱: 확대·축소
+      else if (vrPanel.visible && panelAlbum && panelAlbum.length > 1 && Math.abs(x) > 0.6) {
+        if (performance.now() > panelFlipT) { panelIdx = (panelIdx + (x > 0 ? 1 : -1) + panelAlbum.length) % panelAlbum.length; showPanelPhoto(); panelFlipT = performance.now() + 450; }
+      }
       else { yaw -= dz(x) * 0.03; pitch = Math.max(-1.55, Math.min(1.55, pitch - dz(y) * 0.03)); }                                       // 오른쪽 스틱: 돌리기
     }
   }
@@ -1278,6 +1365,7 @@ let si = 2;
         vrOn = false; $("cVR").classList.remove("on"); $("cVR").textContent = "🥽 VR로 보기";
         renderer.setAnimationLoop(null); renderer.xr.enabled = false; vrRestore();
         for (const o of labels) if (o._spr) o._spr.visible = false;
+        closeVrPanel(); for (const l of lasers.values()) l.visible = false;
         requestAnimationFrame(frame);
       });
     } catch (e) { toast("VR을 시작할 수 없어요: " + (e.message || e), 4000); }
