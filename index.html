@@ -77,6 +77,8 @@ let si = 2;
   #bbFoam{position:absolute;inset:0;width:100%;height:100%;z-index:1;display:none;filter:blur(1.2px) saturate(1.5) contrast(1.25);transform-origin:50% 50%;pointer-events:none}
   body.bbOn #cosTop, body.bbOn #cosTime, body.bbOn #cosInfo, body.bbOn #cosOpt, body.bbOn #cosSrc, body.bbOn #cosCard,
   body.bbOn #helpB, body.bbOn #solT, body.bbOn #toast, body.bbOn #bbHint, body.bbOn #cosLabels { display:none !important }
+  #cVR{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));z-index:6;padding:12px 18px;border-radius:24px;border:1px solid rgba(255,255,255,.35);background:rgba(127,119,221,.85);color:#fff;font-size:16px;font-weight:700;cursor:pointer;box-shadow:0 0 18px rgba(127,119,221,.6)}
+  #cVR.on{background:rgba(220,80,80,.85)}
   #bbClock{position:absolute;left:50%;bottom:6%;transform:translateX(-50%);z-index:3;display:grid;grid-template-columns:auto auto;gap:4px 10px;align-items:baseline;color:#fff;opacity:0;transition:opacity .8s;pointer-events:none;text-shadow:0 0 8px #000,0 0 3px #000;font-variant-numeric:tabular-nums}
   #bbClock span{font-size:12px;color:#aab6cc;text-align:right}
   #bbClock b{font-size:19px;font-weight:600;letter-spacing:1px;font-family:ui-monospace,"SF Mono",Menlo,monospace;text-align:right;white-space:nowrap}
@@ -135,7 +137,6 @@ let si = 2;
   <div id="cosTop">
     
     <button id="cBB">💥 빅뱅부터</button>
-    <button id="cVR" style="display:none">🥽 VR</button>
     <button id="cOptB">⚙ 보기</button>
     <button id="cSrc">ⓘ 출처</button>
     <button data-lv="-6.4" data-focus="earth">L2 망원경</button>
@@ -147,6 +148,7 @@ let si = 2;
     <button data-lv="9.3">우주 거대구조</button>
     <button data-lv="11.1">관측 가능한 우주</button>
   </div>
+  <button id="cVR" style="display:none">🥽 VR로 보기</button>
   <div id="cosOpt">
     <button id="cName">이름</button>
     <button id="cPhoto">📷 사진</button>
@@ -1098,8 +1100,12 @@ let si = 2;
       else { yaw -= dz(x) * 0.03; pitch = Math.max(-1.55, Math.min(1.55, pitch - dz(y) * 0.03)); }
     }
   }
-  if (navigator.xr && navigator.xr.isSessionSupported) {
-    navigator.xr.isSessionSupported("immersive-vr").then(ok => { if (ok) $("cVR").style.display = ""; }).catch(() => {});
+  // VR 기기(퀘스트 등)에서는 오른쪽 아래에 늘 'VR로 보기' 버튼이 떠요 (빅뱅 중에도)
+  {
+    const isQuest = /OculusBrowser|Quest|Pico/i.test(navigator.userAgent);
+    if (navigator.xr && navigator.xr.isSessionSupported) {
+      navigator.xr.isSessionSupported("immersive-vr").then(ok => { if (ok || isQuest) $("cVR").style.display = ""; }).catch(() => { if (isQuest) $("cVR").style.display = ""; });
+    } else if (isQuest) $("cVR").style.display = "";
   }
   $("cVR").onclick = async () => {
     if (vrOn) { const ss = renderer.xr.getSession(); if (ss) ss.end(); return; }
@@ -1108,10 +1114,10 @@ let si = 2;
       const ss = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "bounded-floor", "hand-tracking"] });
       renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType("local-floor");
       await renderer.xr.setSession(ss);
-      vrOn = true; $("cVR").classList.add("on");
+      vrOn = true; $("cVR").classList.add("on"); $("cVR").textContent = "VR 끝내기";
       renderer.setAnimationLoop(frame);
       ss.addEventListener("end", () => {
-        vrOn = false; $("cVR").classList.remove("on");
+        vrOn = false; $("cVR").classList.remove("on"); $("cVR").textContent = "🥽 VR로 보기";
         renderer.setAnimationLoop(null); renderer.xr.enabled = false; vrRestore();
         for (const o of labels) if (o._spr) o._spr.visible = false;
         requestAnimationFrame(frame);
