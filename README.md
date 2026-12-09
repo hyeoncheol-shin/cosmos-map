@@ -4,6 +4,7 @@
 
 - 실제 은하 관측 자료: 2MRS (Huchra et al. 2012)
 - 사진: NASA Image and Video Library
+- 행성·달·태양 표면: Solar System Scope textures (CC BY 4.0)
 - 3D: three.js · VR: WebXR (Meta Quest)
 
 Created by Shin Hyeoncheol
