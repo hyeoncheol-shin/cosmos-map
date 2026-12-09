@@ -685,7 +685,8 @@ let si = 2;
 
   // ===== 카메라: 지금 여기를 중심으로 돌리고 확대·축소 =====
   const MIN_LOG = -9.2;   // 지구가 화면을 채울 만큼 확대
-  let focus = null;   // 누른 천체를 중심으로 확대해요 (어느 단계든)
+  let focus = null;
+  const flyOff = new THREE.Vector3();   // VR로 날아서 옮겨 간 거리 (광년, 적도 좌표)   // 누른 천체를 중심으로 확대해요 (어느 단계든)
   const tgtCurs = {};
   // 고른 천체가 있는 단계보다 더 들어가면 다른 단계(태양 중심)로 바뀌어 버리니, 그 단계 안에서만 확대해요
   const focusMin = () => focus && focus.layer !== "solar" ? L[focus.layer].show[1] + 0.05 : MIN_LOG;
@@ -720,6 +721,7 @@ let si = 2;
       if (op <= 0) continue;
       let tgt = new THREE.Vector3();
       if (key === "galaxy") tgt = sunNow.clone().multiplyScalar(1 - gk);
+      if (key !== "sky" && flyOff.lengthSq() > 0) tgt.addScaledVector(flyOff, 1 / ly.unit);   // VR에서 날아간 만큼 중심을 옮겨요
       if (!tgtCurs[key]) tgtCurs[key] = tgt.clone();
       tgtCurs[key].lerp(focus && focus.layer === key ? focus.pos : tgt, 0.12); tgt = tgtCurs[key].clone();   // 고른 천체를 중심으로
       let d = D / ly.unit;
@@ -1149,7 +1151,7 @@ let si = 2;
     const old = hudSp.material.map; hudSp.material.map = new THREE.CanvasTexture(hudCv); hudSp.material.needsUpdate = true; if (old) old.dispose();
     const k = 0.05 / 70; hudSp.scale.set(w * k, hh * k, 1); hudSp.visible = true; hudT = performance.now() + (lines.length > 1 ? 4500 : 1800);
   }
-  const VR_HELP = "A 이름 · B 보조선 · X 궤도 · Y 별자리\n그립: 시간 ⏪ 왼손 · 오른손 ⏩ · 오른손 트리거: 지금";
+  const VR_HELP = "왼쪽 스틱: 바라보는 쪽으로 날기 · 오른쪽 스틱: 돌리기·확대\nA 이름 · B 보조선 · X 궤도 · Y 별자리 · 그립: 시간 ⏪⏩";
   const onOff = id => $(id).classList.contains("on") ? "켬" : "끔";
   // 컨트롤러: 스틱은 돌리기·확대, 버튼은 옵션 (A/B 오른손, X/Y 왼손)
   const vrPrev = new Map();
@@ -1164,7 +1166,7 @@ let si = 2;
       const right = src.handedness !== "left";
       if (pressed(4)) { if (right) { $("cName").click(); vrToast("이름 " + onOff("cName")); } else { $("cOrbit").click(); vrToast("궤도 " + onOff("cOrbit")); } }
       if (pressed(5)) { if (right) { $("cLine").click(); vrToast("보조선 " + onOff("cLine")); } else { $("cCon").click(); vrToast("별자리 " + onOff("cCon")); } }
-      if (pressed(3)) { if (right) { focus = null; targetLogD = 11.0; vrToast("우주 전체로"); } else { $("cCmb").click(); vrToast("우주 배경 복사 " + onOff("cCmb")); } }
+      if (pressed(3)) { if (right) { focus = null; flyOff.set(0, 0, 0); targetLogD = 11.0; vrToast("처음 자리 · 우주 전체로"); } else { $("cCmb").click(); vrToast("우주 배경 복사 " + onOff("cCmb")); } }
       if (pressed(0) && !right) vrToast(VR_HELP);   // 왼손 트리거: 버튼 안내
       // 시간: 그립(가운데손가락) 오른손 = 빨리 앞으로, 왼손 = 뒤로 · 오른손 트리거 = 지금으로
       const solarT = logD < 0.5 && $("sF"), tB = solarT ? "sB" : "cgBack", tF = solarT ? "sF" : "cgFwd", tLab = () => ($(solarT ? "solLab" : "cosTimeLab") || {}).textContent || "";
@@ -1173,8 +1175,18 @@ let si = 2;
       vrPrev.set(src, gp.buttons.map(b => b.pressed));
       if (gp.axes.length < 4) continue;
       const x = gp.axes[2], y = gp.axes[3], dz = v => Math.abs(v) < 0.15 ? 0 : v;
-      if (src.handedness === "left") { if (dz(y)) { logD = Math.min(11.3, Math.max(MIN_LOG, logD + dz(y) * 0.03)); targetLogD = null; } }
-      else { yaw -= dz(x) * 0.03; pitch = Math.max(-1.55, Math.min(1.55, pitch - dz(y) * 0.03)); }
+      if (src.handedness === "left") {
+        // 왼쪽 스틱: 바라보는 쪽으로 날기 (앞뒤·옆). 빠르기는 지금 보는 크기에 맞춰요 → 태양계든 은하든 같은 느낌
+        if (dz(x) || dz(y)) {
+          const xc = renderer.xr.getCamera(), f = new THREE.Vector3(); xc.getWorldDirection(f);
+          const r = new THREE.Vector3().crossVectors(f, new THREE.Vector3(0, 1, 0)).normalize();
+          const mv = f.multiplyScalar(-dz(y)).addScaledVector(r, dz(x)).applyQuaternion(cam.quaternion);
+          flyOff.addScaledVector(mv, Math.pow(10, logD) * 0.012); focus = null;
+        }
+      } else {   // 오른쪽 스틱: 좌우 = 돌리기, 위아래 = 확대·축소
+        yaw -= dz(x) * 0.03;
+        if (dz(y)) { logD = Math.min(11.3, Math.max(MIN_LOG, logD + dz(y) * 0.03)); targetLogD = null; }
+      }
     }
   }
   // VR 기기(퀘스트 등)에서는 오른쪽 아래에 늘 'VR로 보기' 버튼이 떠요 (빅뱅 중에도)
