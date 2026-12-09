@@ -731,6 +731,9 @@ let si = 2;
       cam.near = d * 1e-4; cam.far = d * 1e4; cam.updateProjectionMatrix();
       }
       layerOpacity(ly.s, op);
+      if (inXR && vrDbg === 3) { cam.updateMatrixWorld(); ly.cam = cam.clone(); continue; }
+      if (inXR && vrDbg === 2) ly.s.traverse(o => { if (o.isLine || o.isMesh) { if (o.userData._dv === undefined) o.userData._dv = o.visible; o.visible = false; } });
+      else ly.s.traverse(o => { if (o.userData._dv !== undefined) { o.visible = o.userData._dv; delete o.userData._dv; } });
       if (inXR) {
         cam.updateMatrixWorld(); ly.cam = cam.clone();   // 이름표 계산용 (렌더하면 cam이 머리 위치로 바뀌어요)
         vrPlace(ly, d); cam.near = 0.02; cam.far = 1e6; renderer.render(ly.s, cam);
@@ -1119,7 +1122,7 @@ let si = 2;
   function vrLabels() {
     const D = Math.pow(10, logD);
     for (const o of labels) {
-      const show = vrOn && o.vis && nameOn && $("cosLabels").style.visibility !== "hidden";
+      const show = vrOn && vrDbg === 0 && o.vis && nameOn && $("cosLabels").style.visibility !== "hidden";
       if (!show) { if (o._spr) o._spr.visible = false; continue; }
       const sp = vrLabel(o), h = 0.035 * (D / L[o.layer].unit) / VR_DIST;   // 2m 앞에서 글자 높이 약 3.5cm
       sp.visible = true; sp.position.copy(o.pos); sp.scale.set(h * sp.userData.aspect, h, 1);
@@ -1146,6 +1149,8 @@ let si = 2;
   const onOff = id => $(id).classList.contains("on") ? "켬" : "끔";
   // 컨트롤러: 스틱은 돌리기·확대, 버튼은 옵션 (A/B 오른손, X/Y 왼손)
   const vrPrev = new Map();
+  let vrDbg = 0;   // 오른손 트리거로 바꾸는 진단 단계: 0 보통 · 1 글자판 끔 · 2 선·구 끔 · 3 모든 그림 끔
+  const DBG = ["진단 0: 보통", "진단 1: 글자판 끔", "진단 2: 글자판·선·구 끔", "진단 3: 모든 그림 끔"];
   function vrInput() {
     const ss = renderer.xr.getSession(); if (!ss) return;
     if (hudSp.visible && performance.now() > hudT) hudSp.visible = false;
@@ -1157,6 +1162,7 @@ let si = 2;
       if (pressed(5)) { if (right) { $("cLine").click(); vrToast("보조선 " + onOff("cLine")); } else { $("cCon").click(); vrToast("별자리 " + onOff("cCon")); } }
       if (pressed(3)) { if (right) { focus = null; targetLogD = 11.0; vrToast("우주 전체로"); } else { $("cCmb").click(); vrToast("우주 배경 복사 " + onOff("cCmb")); } }
       if (pressed(0) && !right) vrToast(VR_HELP);   // 왼손 트리거: 버튼 안내
+      if (pressed(0) && right) { vrDbg = (vrDbg + 1) % 4; vrToast(DBG[vrDbg]); }   // 오른손 트리거: 검은 네모 찾기용 진단
       vrPrev.set(src, gp.buttons.map(b => b.pressed));
       if (gp.axes.length < 4) continue;
       const x = gp.axes[2], y = gp.axes[3], dz = v => Math.abs(v) < 0.15 ? 0 : v;
