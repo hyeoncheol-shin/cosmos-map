@@ -217,6 +217,7 @@ let si = 2;
 
   // ---- 층(scene)마다 단위가 달라요 ----
   const L = {
+    sky:    { s: new THREE.Scene(), unit: 1,        show: [-99, -99, -1.9, -1.4] },   // 태양계 안에서 보는 밤하늘 (방향만, 아주 먼 구에 그려요)
     solar:  { s: new THREE.Scene(), unit: 1 / LY_AU, show: [-99, -99, -2.4, -1.4] },   // 단위: AU
     stars:  { s: new THREE.Scene(), unit: 1,        show: [-2.6, -1.6, 2.2, 3.0] },      // 광년
     galaxy: { s: new THREE.Scene(), unit: 1,        show: [2.4, 3.3, 6.1, 6.7] },        // 광년
@@ -350,6 +351,7 @@ let si = 2;
   lab("stars", "태양 (여기)", new THREE.Vector3(), "here");
   const sp = [];
   for (const [n, ra, dec, d] of STARS) { const v = radec(ra, dec).multiplyScalar(d); sp.push(v.x, v.y, v.z); lab("stars", n, v); }
+  { const sk = []; for (const [n, ra, dec] of STARS) { const v = radec(ra, dec).multiplyScalar(1e5); sk.push(v.x, v.y, v.z); } const p = points(sk, null, 3, 0.9); p.material.color.set(0xfff4dc); L.sky.s.add(p); }
   L.stars.s.add(points(sp, null, 4, 0.95));
   // 배경 별 (모형): 태양 주변에 흩어진 별
   { const a = [], rnd = mulberry(7); for (let i = 0; i < 6000; i++) { const r = 3 + Math.pow(rnd(), 0.5) * 900; const v = new THREE.Vector3(rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1).normalize().multiplyScalar(r); a.push(v.x, v.y, v.z); } L.stars.s.add(points(a, null, 1.5, 0.5)); }
@@ -601,6 +603,7 @@ let si = 2;
   // ===== 별자리 (밝은 별의 실제 방향과 거리, 근삿값) =====
   // 태양 가까이 확대하면 지구에서 보는 모양이 되고, 멀리서 돌려 보면 별들이 제각각 다른 거리에 있다는 걸 알 수 있어요
   const conObjs = [], conLabs = [];
+  var SKY_R = 1e5;   // 밤하늘 구의 반지름 (그림용)
   {
     const S = (h, m, s, d, dm, ly) => radec(hms(h, m, s), dms(d, dm)).multiplyScalar(ly);
     const CONS = [
@@ -619,7 +622,25 @@ let si = 2;
       { n: "남십자자리", st: { acr: S(12,26,36,-63,-6,320), mim: S(12,47,43,-59,-41,280), gac: S(12,31,10,-57,-7,88), del: S(12,15,9,-58,-45,345) },
         ln: [["acr","gac"],["mim","del"]] },
       { n: "사자자리", st: { reg: S(10,8,22,11,58,79), eta: S(10,7,20,16,46,1270), alg: S(10,19,58,19,50,130), adh: S(10,16,41,23,25,260), ras: S(9,52,46,26,0,124), eps: S(9,45,51,23,46,250), zos: S(11,14,6,20,31,58), che: S(11,14,14,15,26,165), dnb: S(11,49,4,14,34,36) },
-        ln: [["reg","eta"],["eta","alg"],["alg","adh"],["adh","ras"],["ras","eps"],["alg","zos"],["zos","dnb"],["dnb","che"],["che","reg"]] }
+        ln: [["reg","eta"],["eta","alg"],["alg","adh"],["adh","ras"],["ras","eps"],["alg","zos"],["zos","dnb"],["dnb","che"],["che","reg"]] },
+      { n: "작은곰자리 (북극성)", st: { pol: S(2,31,49,89,16,433), yil: S(17,32,13,86,35,172), eps: S(16,45,58,82,2,347), zet: S(15,44,4,77,48,380), eta: S(16,17,30,75,45,97), phe: S(15,20,43,71,50,487), koc: S(14,50,42,74,9,131) },
+        ln: [["pol","yil"],["yil","eps"],["eps","zet"],["zet","eta"],["eta","phe"],["phe","koc"],["koc","zet"]] },
+      { n: "큰개자리", st: { sir: S(6,45,9,-16,-43,8.6), mir: S(6,22,42,-17,-57,490), adh: S(6,58,38,-28,-58,430), wez: S(7,8,23,-26,-24,1600), alu: S(7,24,6,-29,-18,2000), fur: S(6,20,19,-30,-4,360) },
+        ln: [["mir","sir"],["sir","wez"],["wez","adh"],["wez","alu"],["adh","fur"]] },
+      { n: "쌍둥이자리", st: { cas: S(7,34,36,31,53,51), pol: S(7,45,19,28,2,34), alh: S(6,37,43,16,24,109), meb: S(6,43,56,25,8,840), was: S(7,20,7,21,59,60), tej: S(6,22,58,22,31,230) },
+        ln: [["cas","pol"],["cas","meb"],["meb","tej"],["pol","was"],["was","alh"]] },
+      { n: "황소자리", st: { ald: S(4,35,55,16,31,65), eln: S(5,26,18,28,36,134), zet: S(5,37,39,21,9,440), the: S(4,28,40,15,52,150), gam: S(4,19,48,15,38,154), del: S(4,22,56,17,33,153), eps: S(4,28,37,19,11,147) },
+        ln: [["zet","ald"],["ald","the"],["the","gam"],["gam","del"],["del","eps"],["eps","eln"]] },
+      { n: "거문고자리", st: { veg: S(18,36,56,38,47,25), she: S(18,50,5,33,22,960), sul: S(18,58,57,32,41,620), zet: S(18,44,46,37,36,150), del: S(18,54,30,36,54,900) },
+        ln: [["veg","zet"],["zet","del"],["del","sul"],["sul","she"],["she","zet"]] },
+      { n: "독수리자리", st: { alt: S(19,50,47,8,52,16.7), tar: S(19,46,15,10,37,395), als: S(19,55,19,6,24,45), del: S(19,25,30,3,7,50), zet: S(19,5,25,13,52,83), lam: S(19,6,15,-4,-53,125) },
+        ln: [["tar","alt"],["alt","als"],["alt","del"],["del","lam"],["tar","zet"]] },
+      { n: "궁수자리 (주전자)", st: { ka: S(18,24,10,-34,-23,143), km: S(18,20,60,-29,-50,350), kb: S(18,27,58,-25,-25,78), nun: S(18,55,16,-26,-18,228), asc: S(19,2,37,-29,-53,88), phi: S(18,45,39,-26,-59,230), aln: S(18,5,48,-30,-25,97), tau: S(19,6,56,-27,-40,120) },
+        ln: [["aln","km"],["km","ka"],["ka","aln"],["km","kb"],["kb","phi"],["km","phi"],["phi","nun"],["nun","tau"],["tau","asc"],["asc","phi"],["asc","ka"]] },
+      { n: "페가수스 사각형", st: { mar: S(23,4,46,15,12,133), sch: S(23,3,46,28,5,196), alg: S(0,13,14,15,11,390), alp: S(0,8,23,29,5,97), mir: S(1,9,44,35,37,197), alm: S(2,3,54,42,20,350) },
+        ln: [["mar","sch"],["sch","alp"],["alp","alg"],["alg","mar"],["alp","mir"],["mir","alm"]] },
+      { n: "마차부자리", st: { cap: S(5,16,41,45,60,43), men: S(5,59,32,44,57,81), the: S(5,59,43,37,13,166), eln: S(5,26,18,28,36,134), iot: S(4,57,0,33,10,510), eps: S(5,1,58,43,49,2000) },
+        ln: [["cap","men"],["men","the"],["the","eln"],["eln","iot"],["iot","eps"],["eps","cap"]] }
     ];
     for (const c of CONS) {
       const pts = [], segs = [];
@@ -630,6 +651,15 @@ let si = 2;
       ls.userData.noGuide = true; L.stars.s.add(ls);
       const cen = new THREE.Vector3(); let n = 0; for (const k in c.st) { cen.add(c.st[k]); n++; } cen.multiplyScalar(1 / n);
       conObjs.push(dots, ls); conLabs.push(lab("stars", "✧ " + c.n, cen, "con"));
+      // 태양계 안에서 보는 밤하늘: 같은 별을 방향만 살려 아주 먼 구 위에 그려요
+      const sp2 = [], sg2 = [], dirOf = v => v.clone().normalize().multiplyScalar(SKY_R);
+      for (const k in c.st) { const v = dirOf(c.st[k]); sp2.push(v.x, v.y, v.z); }
+      for (const [a, b] of c.ln) sg2.push(dirOf(c.st[a]), dirOf(c.st[b]));
+      const d2 = points(sp2, null, 3.5, 1); d2.material.color.set(0xeaf1ff); L.sky.s.add(d2);
+      const l2 = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(sg2), new THREE.LineBasicMaterial({ color: c.faint ? 0xffe08a : 0x6fa8ff, transparent: true, opacity: c.faint ? 0.3 : 0.5 }));
+      l2.userData.noGuide = true; L.sky.s.add(l2);
+      const cen2 = new THREE.Vector3(); for (const k in c.st) cen2.add(c.st[k].clone().normalize()); cen2.normalize().multiplyScalar(SKY_R);
+      conObjs.push(d2, l2); conLabs.push(lab("sky", "✧ " + c.n, cen2, "con"));
     }
   }
   // ===== 보조선: 우주 전체를 볼 때 거리 눈금 = 위도·경도 선이 있는 구 (100억~400억 광년, 관측 가능한 우주 끝) =====
@@ -648,7 +678,7 @@ let si = 2;
   }
   // 화면 오른쪽 아래: 지금 보는 단계의 자료 출처
   const SRC_SHORT = {
-    solar: "자료: NASA JPL 궤도 · 탐사선 정보", stars: "자료: 보이저 펄사 지도 · NASA 외계행성 아카이브",
+    sky: "별자리: 밝은 별 목록 (근삿값)", solar: "자료: NASA JPL 궤도 · 탐사선 정보", stars: "자료: 보이저 펄사 지도 · NASA 외계행성 아카이브",
     galaxy: "천체 위치는 관측 · 은하 모양은 모형", local: "자료: 근방 은하 관측값",
     cosmos: "자료: 2MRS 은하 목록 · 웹 망원경 관측"
   };
@@ -691,10 +721,15 @@ let si = 2;
       if (key === "galaxy") tgt = sunNow.clone().multiplyScalar(1 - gk);
       if (!tgtCurs[key]) tgtCurs[key] = tgt.clone();
       tgtCurs[key].lerp(focus && focus.layer === key ? focus.pos : tgt, 0.12); tgt = tgtCurs[key].clone();   // 고른 천체를 중심으로
-      const d = D / ly.unit;
+      let d = D / ly.unit;
+      if (key === "sky") {   // 밤하늘은 어디서 보든 방향만 같아요: 카메라를 한가운데에 두고 방향만 맞춰요
+        cam.position.copy(dirV()).multiplyScalar(1e-3); cam.up.copy(GZ); cam.lookAt(0, 0, 0);
+        cam.near = 0.01; cam.far = 1e7; cam.updateProjectionMatrix(); d = SKY_R * VR_DIST / 400;   // VR에서는 400m 밖 하늘
+      } else {
       cam.position.copy(tgt).addScaledVector(dirV(), d);
       cam.up.copy(GZ); cam.lookAt(tgt);
       cam.near = d * 1e-4; cam.far = d * 1e4; cam.updateProjectionMatrix();
+      }
       layerOpacity(ly.s, op);
       if (inXR) {
         cam.updateMatrixWorld(); ly.cam = cam.clone();   // 이름표 계산용 (렌더하면 cam이 머리 위치로 바뀌어요)
@@ -759,7 +794,7 @@ let si = 2;
       if (best) {
         const isModel = best.el.classList.contains("model");
         const isHome = best.el.classList.contains("here") && best.el.textContent !== "지구";
-        if (!isModel) focus = isHome ? null : best;
+        if (!isModel && best.layer !== "sky") focus = isHome ? null : best;
         if (window.__infoAt) window.__infoAt(best);
       } else if ($("cosCard")) $("cosCard").classList.remove("on");
     }
@@ -1054,7 +1089,7 @@ let si = 2;
   applyName(); applyLine(); applyOrbit();
   // ===== VR (메타 퀘스트 등 WebXR): 우주가 눈앞 2m 거리에 떠 있어요 =====
   // 오른쪽 스틱: 돌리기 · 왼쪽 스틱 위아래: 확대·축소 · 고개를 움직이면 입체로 둘러볼 수 있어요
-  const VR_DIST = 2.0;                                       // 지금 보는 중심이 눈앞 2m에 오게
+  const VR_DIST = 2.0;   // (SKY_R는 별자리 쪽에 있어요)                                       // 지금 보는 중심이 눈앞 2m에 오게
   const vrAnchor = new THREE.Matrix4().makeTranslation(0, 1.5, 0);
   let vrOn = false;
   const vrMats = { inv: new THREE.Matrix4(), s: new THREE.Matrix4(), m: new THREE.Matrix4() };
@@ -1259,6 +1294,15 @@ let si = 2;
     { k: ["여름철 대삼각형"], t: "여름철 대삼각형", d: "베가(직녀), 알타이르(견우), 데네브를 이은 큰 삼각형이에요. 여름 밤 머리 위에서 가장 먼저 찾을 수 있어요. 베가는 25광년, 데네브는 2,600광년이라 거리 차이가 100배나 돼요." },
     { k: ["전갈자리"], t: "전갈자리", d: "여름 남쪽 하늘의 S자 모양 별자리예요. 심장 자리의 붉은 별이 안타레스예요. 꼬리 끝 독침도 또렷하게 보여요." },
     { k: ["남십자자리"], t: "남십자자리", d: "가장 작은 별자리지만 남반구에서는 남쪽을 알려 주는 길잡이예요. 호주와 뉴질랜드 국기에도 있어요. 한국에서는 제주도 남쪽 끝에서 겨우 보여요." },
+    { k: ["작은곰자리"], t: "작은곰자리 (북극성)", d: "작은 국자 모양 별자리예요. 국자 손잡이 끝의 별이 북극성이에요. 지구의 자전축이 거의 북극성을 향해서, 밤새 하늘이 돌아도 북극성은 거의 제자리에 있어요." },
+    { k: ["큰개자리"], t: "큰개자리", d: "겨울 하늘의 별자리예요. 밤하늘에서 가장 밝은 별 시리우스가 개의 코 자리에 있어요. 시리우스는 8.6광년으로 아주 가깝지만, 같은 별자리의 아루드라는 약 2,000광년이나 떨어져 있어요." },
+    { k: ["쌍둥이자리"], t: "쌍둥이자리", d: "겨울 하늘에 나란히 선 두 별 카스토르와 폴룩스가 쌍둥이의 머리예요. 카스토르는 사실 별 6개가 모인 무리예요." },
+    { k: ["황소자리"], t: "황소자리", d: "붉은 알데바란이 황소의 눈이에요. 근처에 플레이아데스(좀생이별) 별무리가 함께 있어요. 알데바란은 V자 모양 별무리(히아데스)보다 훨씬 가까워서 함께 있는 것처럼 보이기만 해요." },
+    { k: ["거문고자리"], t: "거문고자리", d: "직녀성 베가가 있는 작은 별자리예요. 평행사변형 모양 안에 고리 성운(M57)이 숨어 있어요." },
+    { k: ["독수리자리"], t: "독수리자리", d: "견우성 알타이르가 독수리의 심장이에요. 알타이르 양옆의 두 별과 함께 일직선으로 늘어선 모습이 독수리의 날개 같아요." },
+    { k: ["궁수자리"], t: "궁수자리 (주전자)", d: "별들이 주전자 모양으로 보여요. 주전자 주둥이 쪽 방향에 우리은하의 중심(궁수자리 A*)이 있어서, 여름 은하수가 가장 진하게 보이는 곳이에요." },
+    { k: ["페가수스 사각형"], t: "페가수스 사각형", d: "가을 하늘의 커다란 네모예요. 네모의 한쪽 모서리에서 안드로메다자리 별들이 이어지고, 그 근처에 안드로메다은하가 있어요." },
+    { k: ["마차부자리"], t: "마차부자리", d: "노란 별 카펠라가 있는 오각형 별자리예요. 카펠라는 사실 큰 별 두 쌍이 모인 네 별 무리예요." },
     { k: ["사자자리"], t: "사자자리", d: "봄 하늘의 별자리예요. 머리 쪽이 물음표를 뒤집은 낫 모양이고, 가슴의 밝은 별이 레굴루스예요." }
   ];
   const descFor = o => {
