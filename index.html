@@ -1074,8 +1074,8 @@ let si = 2;
     g.font = "600 44px -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif";
     const w = Math.ceil(g.measureText(t).width) + 24; cv.width = w; cv.height = 64;
     g.font = "600 44px -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif";
-    g.fillStyle = "rgba(0,0,0,.45)"; g.fillRect(0, 6, w, 52);
-    g.fillStyle = getComputedStyle(o.el).color || "#fff"; g.textBaseline = "middle"; g.fillText(t, 12, 33);
+    g.textBaseline = "middle"; g.lineJoin = "round"; g.lineWidth = 8; g.strokeStyle = "rgba(0,0,0,.85)"; g.strokeText(t, 12, 33);   // 검은 상자 없이 글자 테두리만
+    g.fillStyle = getComputedStyle(o.el).color || "#fff"; g.fillText(t, 12, 33);
     const tex = new THREE.CanvasTexture(cv); tex.minFilter = THREE.LinearFilter;
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false }));
     sp.center.set(-0.08, 0.5); sp.userData.aspect = w / 64; sp.userData.noGuide = true; sp.renderOrder = 999;
@@ -1095,19 +1095,19 @@ let si = 2;
   const hud = new THREE.Scene(), hudCv = document.createElement("canvas"); hudCv.width = 1024; hudCv.height = 128;
   const hudTex = new THREE.CanvasTexture(hudCv);
   const hudSp = new THREE.Sprite(new THREE.SpriteMaterial({ map: hudTex, transparent: true, depthTest: false, depthWrite: false }));
-  hudSp.position.set(0, 1.25, -1.3); hudSp.scale.set(0.8, 0.1, 1); hudSp.visible = false; hud.add(hudSp);
+  hudSp.position.set(0, 1.05, -1.2); hudSp.scale.set(0.8, 0.1, 1); hudSp.visible = false; hud.add(hudSp);
   let hudT = 0;
   function vrToast(t) {
-    const f = "600 56px -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif";
+    const f = "600 52px -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif", lines = t.split("\n");
     let g = hudCv.getContext("2d"); g.font = f;
-    const w = Math.min(4096, Math.ceil(g.measureText(t).width) + 100); hudCv.width = w; hudCv.height = 128;
-    g = hudCv.getContext("2d");
-    g.fillStyle = "rgba(20,22,30,.85)"; g.beginPath(); g.roundRect ? g.roundRect(0, 0, w, 128, 40) : g.rect(0, 0, w, 128); g.fill();
-    g.fillStyle = "#fff"; g.font = f; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(t, w / 2, 66);
+    const w = Math.min(2048, Math.ceil(Math.max(...lines.map(l => g.measureText(l).width))) + 60), hh = 70 * lines.length + 20;
+    hudCv.width = w; hudCv.height = hh; g = hudCv.getContext("2d");
+    g.font = f; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round"; g.lineWidth = 10; g.strokeStyle = "rgba(0,0,0,.9)"; g.fillStyle = "#fff";
+    lines.forEach((l, i) => { const y = 45 + i * 70; g.strokeText(l, w / 2, y); g.fillText(l, w / 2, y); });
     const old = hudSp.material.map; hudSp.material.map = new THREE.CanvasTexture(hudCv); hudSp.material.needsUpdate = true; if (old) old.dispose();
-    hudSp.scale.set(0.09 * w / 128, 0.09, 1); hudSp.visible = true; hudT = performance.now() + (t.length > 20 ? 5000 : 2200);
+    const k = 0.05 / 70; hudSp.scale.set(w * k, hh * k, 1); hudSp.visible = true; hudT = performance.now() + (lines.length > 1 ? 4500 : 1800);
   }
-  const VR_HELP = "A 이름 · B 보조선 · X 궤도 · Y 별자리 · 왼스틱 누르기 배경 복사 · 오른스틱 누르기 처음으로";
+  const VR_HELP = "A 이름 · B 보조선 · X 궤도 · Y 별자리\n스틱 누르기: 왼쪽 배경 복사 · 오른쪽 처음으로";
   const onOff = id => $(id).classList.contains("on") ? "켬" : "끔";
   // 컨트롤러: 스틱은 돌리기·확대, 버튼은 옵션 (A/B 오른손, X/Y 왼손)
   const vrPrev = new Map();
