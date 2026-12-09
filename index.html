@@ -673,7 +673,7 @@ let si = 2;
   for (const [r, name, op] of [[10000, "100억 광년", 0.1], [20000, "200억 광년", 0.1], [30000, "300억 광년", 0.1], [40000, "400억 광년", 0.1], [46500, "관측 가능한 우주 끝 · 465억 광년", 0.32]]) {
     const sph = latLonSphere(r, 0x9fb4d8, op);
     const rl = lab("cosmos", name, new THREE.Vector3(0, -r, 0), "ring", 99); ringLabs.push(rl);
-    sph.onBeforeRender = (rd, sc, camera) => { rl.pos.set(0, -r, 0).applyQuaternion(camera.quaternion); };   // 이름은 화면에서 구의 아래쪽 가장자리에
+    sph.onBeforeRender = () => { rl.pos.set(0, -r, 0).applyQuaternion(cam.quaternion); };   // 이름은 화면에서 구의 아래쪽 가장자리에
     L.cosmos.s.add(sph);
   }
   // 화면 오른쪽 아래: 지금 보는 단계의 자료 출처
@@ -737,9 +737,9 @@ let si = 2;
       else ly.s.traverse(o => { if (o.userData._dv !== undefined) { o.visible = o.userData._dv; delete o.userData._dv; } });
       if (inXR) {
         cam.updateMatrixWorld(); ly.cam = cam.clone();   // 이름표 계산용 (렌더하면 cam이 머리 위치로 바뀌어요)
-        vrPlace(ly, d); cam.near = 0.02; cam.far = 1e6;
+        vrPlace(ly, d);
         renderer.autoClear = true; renderer.autoClearColor = xrFirst; renderer.autoClearDepth = true; renderer.autoClearStencil = xrFirst;
-        renderer.render(ly.s, cam); xrFirst = false;
+        renderer.render(ly.s, xrCam); xrFirst = false;
         renderer.autoClear = false; renderer.autoClearColor = true; renderer.autoClearStencil = true;
       } else { renderer.render(ly.s, cam); ly.cam = cam.clone(); renderer.clearDepth(); }
     }
@@ -755,7 +755,7 @@ let si = 2;
     }
     if (window.__placeCard) window.__placeCard();
     if (inXR || labels.some(o => o._spr && o._spr.visible)) vrLabels();
-    if (inXR && hudSp.visible) { renderer.autoClear = true; renderer.autoClearColor = xrFirst; renderer.autoClearDepth = true; renderer.render(hud, cam); renderer.autoClear = false; renderer.autoClearColor = true; xrFirst = false; }
+    if (inXR && hudSp.visible) { renderer.autoClear = true; renderer.autoClearColor = xrFirst; renderer.autoClearDepth = true; renderer.render(hud, xrCam); renderer.autoClear = false; renderer.autoClearColor = true; xrFirst = false; }
     // 크기 눈금
     const width = 2 * D * Math.tan(cam.fov * Math.PI / 360) * W / H;
     const fmt = n => n.toLocaleString("ko-KR", { maximumFractionDigits: n < 10 ? 1 : 0 });
@@ -1095,6 +1095,7 @@ let si = 2;
   applyName(); applyLine(); applyOrbit();
   // ===== VR (메타 퀘스트 등 WebXR): 우주가 눈앞 2m 거리에 떠 있어요 =====
   // 오른쪽 스틱: 돌리기 · 왼쪽 스틱 위아래: 확대·축소 · 고개를 움직이면 입체로 둘러볼 수 있어요
+  const xrCam = new THREE.PerspectiveCamera(70, 1, 0.05, 1e4);   // VR 전용 카메라: three.js가 머리 위치로 덮어써도 데스크톱 카메라(cam)는 그대로
   const VR_DIST = 2.0;   // (SKY_R는 별자리 쪽에 있어요)                                       // 지금 보는 중심이 눈앞 2m에 오게
   const vrAnchor = new THREE.Matrix4().makeTranslation(0, 1.5, 0);
   let vrOn = false;
@@ -1185,7 +1186,7 @@ let si = 2;
     try {
       if (window.__bbEndNow) window.__bbEndNow();
       const ss = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "bounded-floor", "hand-tracking"] });
-      renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType("local-floor");
+      renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType("local-floor"); if (renderer.xr.setFoveation) renderer.xr.setFoveation(0);
       await renderer.xr.setSession(ss);
       vrOn = true; $("cVR").classList.add("on"); $("cVR").textContent = "VR 끝내기";
       renderer.setAnimationLoop(frame);
