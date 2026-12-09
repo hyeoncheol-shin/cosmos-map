@@ -333,7 +333,18 @@ let si = 2;
     l2Lab.pos.copy(l2);
     hubbleLab.pos.copy(earthPos);
     for (const s of L2SCOPES) { const v = l2.clone().addScaledVector(side, s.oy).addScaledVector(up, s.oz); s.dot.position.copy(v); s.lab.pos.copy(v); }
-    if (logD < 0.5) { needTextures(); spinBodies(jd); }
+    if (logD < 0.5) { needTextures(); spinBodies(jd); sizeBodies(); }
+  }
+  // "잘 보이게" 모드: 행성·달이 너무 작아 안 보이면 화면에서 최소 몇 픽셀은 되도록 공을 키워요 (점 대신 진짜 모습의 작은 공)
+  function sizeBodies() {
+    const lc = L.solar.cam; if (!lc) return;
+    const k = 2 * Math.tan(lc.fov * Math.PI / 360) / innerHeight;
+    const grow = (ball, px) => { const r = ball.geometry.parameters.radius, wpp = ball.position.distanceTo(lc.position) * k; return realScale ? 1 : Math.max(1, px * wpp / r); };
+    for (const o of planetObjs) {
+      const sc = grow(o.ball, o.p.name === "지구" ? 7 : 6); o.ball.scale.setScalar(sc); if (o.ring) o.ring.scale.setScalar(sc);
+      o.dot.visible = false;
+    }
+    moonBall.scale.setScalar(logD < -4.6 ? grow(moonBall, 4) : 1); moonDot.visible = false;   // 달은 지구 가까이 확대했을 때만 키워요
   }
 
   // ===== 행성·달·태양의 실제 모습 (텍스처: Solar System Scope, CC BY 4.0) =====
