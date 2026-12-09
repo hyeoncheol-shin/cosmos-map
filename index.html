@@ -1,0 +1,1473 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>우주 지도 · 우주 끝에서 지구까지</title>
+<meta name="description" content="관측 가능한 우주 끝에서 은하, 가까운 별, 태양계, 지구까지 확대해 가며 둘러보는 3D 우주 지도. 실제 은하 관측 자료와 NASA 사진, 쉬운 설명.">
+<meta property="og:title" content="우주 지도 · 우주 끝에서 지구까지">
+<meta property="og:description" content="손가락 하나로 우주 끝에서 지구까지. 실제 관측 자료로 만든 3D 우주 지도.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8C%8C%3C/text%3E%3C/svg%3E">
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;-webkit-user-select:none;user-select:none;touch-action:none}
+  #toast{position:fixed;left:50%;top:60px;transform:translateX(-50%);color:#fff;font-size:15px;font-weight:600;background:rgba(20,22,28,.75);padding:8px 16px;border-radius:14px;opacity:0;transition:opacity .4s;pointer-events:none;white-space:nowrap;z-index:20}
+  #solT{position:fixed;left:max(12px,env(safe-area-inset-left));bottom:56px;display:flex;gap:6px;align-items:center;z-index:12}
+  #solT button{background:rgba(20,22,28,.7);color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:14px;padding:6px 10px;font-size:13px;font-weight:600}
+  #solLab{color:#fff;font-size:12px;background:rgba(20,22,28,.55);padding:5px 10px;border-radius:10px}
+  #cosmos{display:block!important}
+</style>
+</head>
+<body>
+<div id="toast"></div>
+<button id="bCosmos" style="display:none"></button>
+<script>
+const $ = id => document.getElementById(id);
+const D = x => x * Math.PI / 180;
+function toast(t, ms) { const e = $("toast"); e.textContent = t; e.style.opacity = 1; clearTimeout(e._t); e._t = setTimeout(() => e.style.opacity = 0, ms || 3000); }
+function closeMenu() {}
+let riding = null; function leaveRide() {}
+// 간단한 시계: 태양계 행성 위치용 (율리우스일)
+const viewer = { useDefaultRenderLoop: false, clock: {
+  jd: Date.now() / 86400000 + 2440587.5, last: performance.now(), mult: 1,
+  get currentTime() { return { dayNumber: Math.floor(this.jd), secondsOfDay: (this.jd % 1) * 86400 }; },
+  set currentTime(v) { this.jd = Date.now() / 86400000 + 2440587.5; this.mult = 1; si = 2; },
+  tick() { const n = performance.now(); this.jd += (n - this.last) / 1000 * this.mult / 86400; this.last = n; }
+} };
+const Cesium = { JulianDate: { now: () => ({}) } };
+const PL = [
+  ["수성", "#c9c3b8", 4879, [0.38709927, 0.20563593, 7.00497902, 252.25032350, 77.45779628, 48.33076593], [0.00000037, 0.00001906, -0.00594749, 149472.67411175, 0.16047689, -0.12534081]],
+  ["금성", "#f4e6b8", 12104, [0.72333566, 0.00677672, 3.39467605, 181.97909950, 131.60246718, 76.67984255], [0.00000390, -0.00004107, -0.00078890, 58517.81538729, 0.00268329, -0.27769418]],
+  ["화성", "#e2774d", 6779, [1.52371034, 0.09339410, 1.84969142, -4.55343205, -23.94362959, 49.55953891], [0.00001847, 0.00007882, -0.00813131, 19140.30268499, 0.44441088, -0.29257343]],
+  ["목성", "#e8c9a0", 139820, [5.20288700, 0.04838624, 1.30439695, 34.39644051, 14.72847983, 100.47390909], [-0.00011607, -0.00013253, -0.00183714, 3034.74612775, 0.21252668, 0.20469106]],
+  ["토성", "#e6d39a", 116460, [9.53667594, 0.05386179, 2.48599187, 49.95424423, 92.59887831, 113.66242448], [-0.00125060, -0.00050991, 0.00193609, 1222.49362201, -0.41897216, -0.28867794]],
+  ["천왕성", "#a9e1ea", 50724, [19.18916464, 0.04725744, 0.77263783, 313.23810451, 170.95427630, 74.01692503], [-0.00196176, -0.00004397, -0.00242939, 428.48202785, 0.40805281, 0.04240589]],
+  ["해왕성", "#7da0f0", 49244, [30.06992276, 0.00859048, 1.77004347, -55.12002969, 44.96476227, 131.78422574], [0.00026291, 0.00005105, 0.00035372, 218.45945325, -0.32241464, -0.00508664]]
+];
+const EARTH_EL = [[1.00000261, 0.01671123, -0.00001531, 100.46457166, 102.93768193, 0.0], [0.00000562, -0.00004392, -0.01294668, 35999.37244981, 0.32327364, 0.0]];
+function helio(el, rt, T) {
+  const [a, e, I, L, w, O] = el.map((v, i) => v + rt[i] * T);
+  const M = D(((L - w) % 360 + 360) % 360), om = D(w - O), Or = D(O), Ir = D(I);
+  let E = M; for (let k = 0; k < 15; k++) E -= (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+  const xp = a * (Math.cos(E) - e), yp = a * Math.sqrt(1 - e * e) * Math.sin(E);
+  const co = Math.cos(om), so = Math.sin(om), cO = Math.cos(Or), sO = Math.sin(Or), cI = Math.cos(Ir), sI = Math.sin(Ir);
+  return [(co * cO - so * sO * cI) * xp + (-so * cO - co * sO * cI) * yp,
+          (co * sO + so * cO * cI) * xp + (-so * sO + co * cO * cI) * yp,
+          (so * sI) * xp + (co * sI) * yp];
+}
+
+let si = 2;
+</script><script src="galaxies.js"></script>
+<!-- ===== 우주 줌 (우주 전체 → 국부은하군 → 우리은하 → 가까운 별 → 태양계) ===== -->
+<style>
+  #cosmos{position:absolute;inset:0;z-index:8;background:#000;display:none;touch-action:none}
+  #cosmos.on{display:block}
+  #cosCv{position:absolute;inset:0;width:100%;height:100%}
+  #cosLabels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+  .cl{position:absolute;transform:translate(6px,-50%);color:#dfe6f5;font-size:11px;white-space:nowrap;text-shadow:0 0 3px #000,0 0 3px #000}
+  .cl.here{color:#ffd36b;font-weight:600}
+  .cl.model{color:#9aa6bd;font-style:italic}
+  .cl.pulsar{color:#7fe8ff}
+  .cl.odd{color:#ffb3e6}
+  .cl.bh{color:#ffad5c;font-weight:600}
+  #cosTop{position:absolute;left:max(12px,env(safe-area-inset-left));right:calc(max(12px,env(safe-area-inset-right)) + 44px);top:10px;display:flex;gap:6px;flex-wrap:wrap;z-index:2}
+  #cosTop button{background:rgba(20,22,28,.7);color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:16px;padding:7px 11px;font-size:13px;font-weight:600}
+  #cosTop button.on{background:rgba(127,119,221,.8)}
+  #bbFoam{position:absolute;inset:0;width:100%;height:100%;z-index:1;display:none;filter:blur(1.2px) saturate(1.5) contrast(1.25);transform-origin:50% 50%;pointer-events:none}
+  body.bbOn #cosTop, body.bbOn #cosTime, body.bbOn #cosInfo, body.bbOn #cosOpt, body.bbOn #cosSrc, body.bbOn #cosCard,
+  body.bbOn #helpB, body.bbOn #solT, body.bbOn #toast, body.bbOn #bbHint, body.bbOn #cosLabels { display:none !important }
+  #bbClock{position:absolute;left:50%;bottom:6%;transform:translateX(-50%);z-index:3;display:grid;grid-template-columns:auto auto;gap:4px 10px;align-items:baseline;color:#fff;opacity:0;transition:opacity .8s;pointer-events:none;text-shadow:0 0 8px #000,0 0 3px #000;font-variant-numeric:tabular-nums}
+  #bbClock span{font-size:12px;color:#aab6cc;text-align:right}
+  #bbClock b{font-size:19px;font-weight:600;letter-spacing:1px;font-family:ui-monospace,"SF Mono",Menlo,monospace;text-align:right;white-space:nowrap}
+  #bbClock b i{font-style:normal;color:rgba(255,255,255,.22)}
+  #bbClock em{font-style:normal;font-size:13px;color:#aab6cc;min-width:44px}
+  #bbClock small{font-size:12px;color:#8c97ad;min-width:110px}
+  @media (max-width:500px){ #bbClock b{font-size:14px;letter-spacing:0} }left:50%;bottom:18%;transform:translateX(-50%);z-index:3;color:#fff;font-size:15px;opacity:0;transition:opacity 1s;pointer-events:none;text-shadow:0 0 8px #000}
+  #bbText{position:absolute;left:50%;top:22%;transform:translateX(-50%);z-index:3;text-align:center;color:#fff;pointer-events:none;opacity:0;transition:opacity .6s;text-shadow:0 0 8px #000,0 0 4px #000;width:min(560px,90vw)}
+  #bbText b{display:block;font-size:24px;margin-bottom:6px}
+  #bbText span{font-size:15px;color:#dfe6f5}
+  #cosOpt{position:absolute;top:52px;left:max(12px,env(safe-area-inset-left));z-index:3;display:none;flex-direction:column;gap:6px;background:rgba(14,16,22,.92);border:1px solid rgba(255,255,255,.15);border-radius:14px;padding:8px}
+  #cosOpt.on{display:flex}
+  #cosOpt button{background:rgba(40,44,56,.9);color:#fff;border:1px solid rgba(255,255,255,.15);border-radius:12px;padding:7px 12px;font-size:13px;font-weight:600;text-align:left}
+  #cosOpt button.on{background:rgba(127,119,221,.85)}
+  #cosOpt button::before{content:"○ "}
+  #cosOpt button.on::before{content:"● "}
+  #cosTime{position:absolute;left:max(12px,env(safe-area-inset-left));bottom:12px;display:flex;gap:6px;align-items:center;z-index:2}
+  #cosTime button{background:rgba(20,22,28,.7);color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:14px;padding:6px 10px;font-size:13px;font-weight:600}
+  #cosTimeLab,#cosInfo{color:#fff;font-size:12px;background:rgba(20,22,28,.55);padding:5px 10px;border-radius:10px;white-space:nowrap}
+  #cosInfo{cursor:pointer;pointer-events:auto}
+  .cl .th{width:40px;height:40px;object-fit:cover;border-radius:8px;border:1px solid rgba(255,255,255,.35);vertical-align:middle;margin-right:6px;pointer-events:auto;cursor:pointer;background:#111;box-shadow:0 0 6px #000}
+  #cosNear{position:absolute;left:max(12px,env(safe-area-inset-left));bottom:56px;z-index:2;display:flex;flex-direction:column;gap:6px;max-width:220px}
+  #cosNear button{display:flex;align-items:center;gap:8px;background:rgba(20,22,28,.75);color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:12px;padding:4px 10px 4px 4px;font-size:12px;text-align:left}
+  #cosNear img{width:44px;height:44px;object-fit:cover;border-radius:8px;background:#222}
+  #cosCard{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:52px;z-index:4;display:none;width:min(320px,80vw);max-height:calc(100% - 80px);overflow:auto;background:rgba(14,16,22,.96);border:1px solid rgba(255,255,255,.18);border-radius:16px;padding:12px;color:#dfe6f5;font-size:13.5px;line-height:1.6;touch-action:pan-y}
+  #cosCard.on{display:block}
+  #cosCard .alb{position:relative;touch-action:pan-y;user-select:none}
+  #cosCard .alb .nav{position:absolute;top:50%;transform:translateY(-50%);width:32px;height:44px;border:0;border-radius:10px;background:rgba(0,0,0,.45);color:#fff;font-size:26px;line-height:40px;cursor:pointer;padding:0}
+  #cosCard .alb .nav.l{left:6px} #cosCard .alb .nav.r{right:6px}
+  #cosCard .alb .cnt{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.55);color:#fff;font-size:11px;padding:2px 7px;border-radius:9px}
+  #cosCard .cap{font-size:11.5px;color:#aab6cc;margin-top:6px;line-height:1.4}
+  #cosCard .cap:empty{display:none}
+  #cosCard img{width:100%;max-height:38vh;object-fit:contain;border-radius:10px;background:#000}
+  #cosCard .nophoto{padding:30px 10px;text-align:center;color:#9aa6bd;background:#0a0c10;border-radius:10px;font-size:12px}
+  #cosCard h3{margin:10px 0 4px;color:#fff;font-size:16px}
+  #cosCard p{margin:0}
+  #cosCard .cr{margin-top:8px;font-size:11px;color:#8c97ad}
+  #cosCard .bx{margin-top:10px;display:flex;gap:8px;justify-content:flex-end}
+  #cosCard .bx button{background:#333a4a;color:#fff;border:0;border-radius:10px;padding:6px 12px;font-size:13px}
+  #cosInfo small{display:block;opacity:.75;font-size:11px;margin-top:2px}
+  .cl.obs{color:#9dffb0}
+  .cl.con{color:#8fb8ff;font-style:italic;font-size:12px}
+  .cl.ring{color:#9fb4d8;font-size:11px;opacity:.75;transform:translate(-50%,4px)}
+  .cl.far{color:#ff9de2;font-weight:600}
+  #cosSrc{touch-action:pan-y;-webkit-overflow-scrolling:touch;position:absolute;inset:56px max(12px,env(safe-area-inset-right)) 56px max(12px,env(safe-area-inset-left));z-index:3;display:none;overflow:auto;background:rgba(14,16,22,.94);border:1px solid rgba(255,255,255,.15);border-radius:14px;padding:14px 16px;color:#dfe6f5;font-size:13px;line-height:1.55}
+  #cosSrc.on{display:block}
+  #cosSrc h3{margin:12px 0 4px;font-size:14px;color:#fff}
+  #cosSrc .t{display:inline-block;font-size:11px;padding:0 6px;border-radius:8px;margin-right:6px}
+  #cosSrc .t.o{background:#1f6b3a;color:#c9ffd9} #cosSrc .t.m{background:#5a4a1c;color:#ffe9a8}
+  #cosSrc button{float:right;background:#333a4a;color:#fff;border:0;border-radius:10px;padding:5px 10px}
+  #cosInfo{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:12px;z-index:2;text-align:right;white-space:normal;max-width:46%}
+</style>
+<div id="cosmos">
+  <canvas id="cosCv"></canvas>
+  <div id="cosLabels"></div>
+  <div id="cosTop">
+    
+    <button id="cBB">💥 빅뱅부터</button>
+    <button id="cVR" style="display:none">🥽 VR</button>
+    <button id="cOptB">⚙ 보기</button>
+    <button id="cSrc">ⓘ 출처</button>
+    <button data-lv="-6.4" data-focus="earth">L2 망원경</button>
+    <button data-lv="-3.3">태양계</button>
+    <button data-lv="-2.2">태양계 끝·보이저</button>
+    <button data-lv="1.3">가까운 별</button>
+    <button data-lv="5.1">우리은하</button>
+    <button data-lv="6.9">국부은하군</button>
+    <button data-lv="9.3">우주 거대구조</button>
+    <button data-lv="11.1">관측 가능한 우주</button>
+  </div>
+  <div id="cosOpt">
+    <button id="cName">이름</button>
+    <button id="cPhoto">📷 사진</button>
+    <button id="cOrbit">궤도</button>
+    <button id="cLine">보조선</button>
+    <button id="cCon">별자리</button>
+    <button id="cCmb">우주 배경 복사</button>
+    <button id="cReal">태양계 실제 크기</button>
+  </div>
+  <div id="cosTime"><button id="cgBack">⏪</button><button id="cgNow">지금</button><button id="cgFwd">⏩</button><span id="cosTimeLab"></span></div>
+  <div id="cosInfo"></div>
+  <div id="cosCard"></div>
+  <div id="cosSrc">
+    <button id="cSrcX">닫기</button>
+    <b style="font-size:15px">자료 출처</b><br>
+    <span class="t o">관측</span>실제로 관측한 자료 &nbsp; <span class="t m">모형</span>관측을 바탕으로 그린 그림
+    <h3>우주 전체</h3>
+    <span class="t o">관측</span>우주 거대구조의 점 약 4만 3천 개: 2MASS 은하 적색이동 목록 (2MRS, Huchra 외 2012, ApJS 199권 26쪽), VizieR·하버드-스미소니언 천체물리 센터<br>
+    <span class="t o">관측</span>가장 멀리 본 천체: 제임스 웹 망원경 JADES-GS-z14-0 (2024), GN-z11 (허블·웹), 퀘이사 J0313−1806 (2021), 감마선 폭발 GRB 090423 (2009), 웹 망원경 첫 사진 SMACS 0723 (2022)<br>
+    <span class="t o">관측</span>M87* 블랙홀: 사건지평선 망원경 EHT (2019)<br>
+    <span class="t m">모형</span>지금 거리와 빛이 출발한 때: 플랑크 위성(2018) 우주론 값으로 계산<br>
+    <span class="t m">모형</span>15억 광년 너머 거미줄과 관측 가능한 우주를 채운 점들<br>
+    <span class="t m">모형</span>우주 배경 복사 무늬 (진짜 지도는 ESA 플랑크 위성)
+    <h3>국부은하군 · 우리은하</h3>
+    <span class="t o">관측</span>가까운 은하의 방향과 거리: 공개된 근방 은하 관측값<br>
+    <span class="t o">관측</span>성운·별무리 방향과 거리: 메시에·NGC 목록, 가이아 위성 등<br>
+    <span class="t o">관측</span>펄사 14개: 보이저 골든 레코드 펄사 지도 (드레이크·세이건, 1977), 깜빡임 주기는 ATNF 펄사 목록<br>
+    <span class="t o">관측</span>블랙홀·신기한 별: 각 천체의 관측 연구 (가이아 BH1·BH3는 ESA 가이아)<br>
+    <span class="t m">모형</span>우리은하 나선팔 모양 (안쪽에서는 전체를 볼 수 없어 관측을 바탕으로 그린 그림)<br>
+    <span class="t m">모형</span>태양의 은하 궤도 (약 2억 3천만 년에 한 바퀴)
+    <h3>가까운 별 · 태양계</h3>
+    <span class="t o">관측</span>외계행성: NASA 외계행성 아카이브<br>
+    <span class="t o">관측</span>별자리 별의 방향과 거리: 밝은 별 목록(히파르코스·가이아 관측, 근삿값)<br>
+    <span class="t o">관측</span>행성 궤도: NASA JPL 근사 궤도 요소<br>
+    <span class="t o">관측</span>탐사선 거리: NASA JPL 미션 정보 (2026년 11~12월 값, 그 뒤는 속도로 계산)<br>
+    <span class="t o">관측</span>L2 우주망원경: NASA·ESA 미션 정보 (L2 주변 위치는 대략)<br>
+    <span class="t m">모형</span>카이퍼 벨트, 오르트 구름, 태양권 끝의 점과 그물
+    <h3>지구 화면</h3>
+    <span class="t o">관측</span>볼거리 사진: NASA 이미지·영상 라이브러리 (images.nasa.gov), 앱에서 인터넷으로 불러와요<br>
+    <span class="t o">관측</span>위성 사진: Esri World Imagery · 인공위성 궤도: CelesTrak<br>
+    그림 도구: three.js, CesiumJS, satellite.js
+  </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script>
+(() => {
+  if (!window.THREE) { $("bCosmos").onclick = () => toast("우주 화면 엔진을 불러오지 못했어요"); arriveEarth(); return; }
+  const LY_AU = 63241.077;
+  const cvs = $("cosCv");
+  const renderer = new THREE.WebGLRenderer({ canvas: cvs, antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.autoClear = false;
+  const cam = new THREE.PerspectiveCamera(55, 1, 1e-4, 1e7);
+
+  // ---- 좌표: 모든 층을 적도 좌표(지구 기준 하늘 방향)로 맞춰요 ----
+  const radec = (raDeg, decDeg) => { const a = raDeg * Math.PI / 180, d = decDeg * Math.PI / 180; return new THREE.Vector3(Math.cos(d) * Math.cos(a), Math.cos(d) * Math.sin(a), Math.sin(d)); };
+  const hms = (h, m, s) => (h + m / 60 + (s || 0) / 3600) * 15;
+  const dms = (d, m) => Math.sign(d || 1) * (Math.abs(d) + (m || 0) / 60);
+  const EPS = 23.43928 * Math.PI / 180;
+  const ecl2eq = (x, y, z) => new THREE.Vector3(x, y * Math.cos(EPS) - z * Math.sin(EPS), y * Math.sin(EPS) + z * Math.cos(EPS));
+  // 은하 좌표축: X = 은하 중심 방향, Z = 은하 북극, Y = 태양이 도는 방향
+  const GX = radec(266.405, -28.936), GZ = radec(192.859, 27.128);
+  const GY = new THREE.Vector3().crossVectors(GZ, GX).normalize();
+  const gal = (x, y, z) => new THREE.Vector3().addScaledVector(GX, x).addScaledVector(GY, y).addScaledVector(GZ, z);
+  const R_SUN = 26000;           // 태양에서 은하 중심까지 (광년)
+
+  // ---- 층(scene)마다 단위가 달라요 ----
+  const L = {
+    solar:  { s: new THREE.Scene(), unit: 1 / LY_AU, show: [-99, -99, -2.4, -1.4] },   // 단위: AU
+    stars:  { s: new THREE.Scene(), unit: 1,        show: [-2.6, -1.6, 2.2, 3.0] },      // 광년
+    galaxy: { s: new THREE.Scene(), unit: 1,        show: [2.4, 3.3, 6.1, 6.7] },        // 광년
+    local:  { s: new THREE.Scene(), unit: 1,        show: [5.6, 6.2, 7.7, 8.3] },        // 광년
+    cosmos: { s: new THREE.Scene(), unit: 1e6,      show: [7.6, 8.3, 99, 99] }           // 백만 광년
+  };
+  const labels = [];
+  const nameMarks = [];   // 이름표를 대신하는 점 (가장 먼 천체, M87, 외계행성, 성운): 이름과 함께 켜고 꺼요
+  const lab = (layer, text, pos, cls, maxLog) => { const el = document.createElement("div"); el.className = "cl " + (cls || "");
+    // 화면에는 짧은 이름만 (괄호 설명·" · " 뒤 내용은 누르면 나오는 카드에서 보여요)
+    const short = text.split(" · ")[0].replace(/\s*\([^()]*\)\s*$/, "").replace(/\s*\([^)]*$/, "") || text;
+    el.textContent = short; $("cosLabels").appendChild(el); const o = { layer, el, pos, full: text, maxLog: maxLog === undefined ? 99 : maxLog }; labels.push(o); return o; };
+  const ptsMat = (size, color, opacity) => new THREE.PointsMaterial({ size, color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: false });
+  const points = (arr, colors, size, opacity) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(arr, 3));
+    const m = ptsMat(size, 0xffffff, opacity);
+    if (colors) { g.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3)); m.vertexColors = true; }
+    return new THREE.Points(g, m);
+  };
+
+  // ===== 태양계 (AU) =====
+  const sunDot = new THREE.Mesh(new THREE.SphereGeometry(0.03, 24, 16), new THREE.MeshBasicMaterial({ color: 0xffe9a8 }));
+  L.solar.s.add(sunDot);
+  const sunGlow = points([0, 0, 0], null, 9, 1); L.solar.s.add(sunGlow);
+  // 빛: 태양에서 나와 행성의 낮과 밤을 나눠요
+  L.solar.s.add(new THREE.PointLight(0xffffff, 1.6, 0, 0)); L.solar.s.add(new THREE.AmbientLight(0xffffff, 0.08));
+  const KM_AU = 1 / 1.496e8;
+  const RADIUS = { "수성": 2440, "금성": 6052, "지구": 6371, "화성": 3390, "목성": 69911, "토성": 58232, "천왕성": 25362, "해왕성": 24622 };
+  lab("solar", "태양", new THREE.Vector3(0, 0, 0), "here");
+  const PLN = PL.map(p => ({ name: p[0], col: p[1], el: p[3], rt: p[4] }));
+  PLN.unshift({ name: "지구", col: "#6fb3ff", el: EARTH_EL[0], rt: EARTH_EL[1] });
+  const planetObjs = PLN.map(p => {
+    // 궤도 선
+    const pts = [];
+    for (let i = 0; i <= 256; i++) {
+      const [a, e, I, , w, O] = p.el; const E = i / 256 * 2 * Math.PI;
+      const om = (w - O) * Math.PI / 180, Or = O * Math.PI / 180, Ir = I * Math.PI / 180;
+      const xp = a * (Math.cos(E) - e), yp = a * Math.sqrt(1 - e * e) * Math.sin(E);
+      const co = Math.cos(om), so = Math.sin(om), cO = Math.cos(Or), sO = Math.sin(Or), cI = Math.cos(Ir), sI = Math.sin(Ir);
+      pts.push(ecl2eq((co * cO - so * sO * cI) * xp + (-so * cO - co * sO * cI) * yp, (co * sO + so * cO * cI) * xp + (-so * sO + co * cO * cI) * yp, (so * sI) * xp + (co * sI) * yp));
+    }
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: p.col, transparent: true, opacity: 0.45 }));
+    line.userData.orbit = true; L.solar.s.add(line);
+    const dot = points([0, 0, 0], null, p.name === "지구" ? 7 : 6, 1); dot.material.color.set(p.col); dot.material.blending = THREE.NormalBlending;
+    // 실제 크기의 공 (태양 빛을 받아 반쪽만 밝아요)
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(RADIUS[p.name] * KM_AU, 48, 24), new THREE.MeshLambertMaterial({ color: p.name === "지구" ? 0x3a7ee0 : p.col }));
+    L.solar.s.add(ball);
+    if (p.name === "토성") {
+      // 토성 고리: 안쪽 약 7만 4천 km ~ 바깥 약 13만 7천 km, 토성 적도면에 놓여요
+      const ring = new THREE.Mesh(new THREE.RingGeometry(74500 * KM_AU, 136780 * KM_AU, 96), new THREE.MeshBasicMaterial({ color: 0xd9c9a0, side: THREE.DoubleSide, transparent: true, opacity: 0.75 }));
+      ring.lookAt(radec(40.589, 83.537)); ball.add(ring);
+    }
+    L.solar.s.add(dot);
+    return { p, dot, ball, lab: lab("solar", p.name, new THREE.Vector3(), p.name === "지구" ? "here" : "") };
+  });
+  // ===== 카이퍼 벨트, 태양권 끝, 우주로 떠난 탐사선, L2 우주망원경 =====
+  {
+    const rnd = mulberry(17), a = [];
+    for (let i = 0; i < 4000; i++) { const r = 30 + rnd() * 20, th = rnd() * 6.283, z = (rnd() - 0.5) * 6; const v = ecl2eq(r * Math.cos(th), r * Math.sin(th), z); a.push(v.x, v.y, v.z); }
+    const kb = points(a, null, 1.3, 0.35); kb.material.color.set(0xb7c4d8); L.solar.s.add(kb);
+    lab("solar", "카이퍼 벨트 (명왕성이 있는 얼음 띠)", ecl2eq(0, -44, 0), "model", -2.4);
+    const hp = new THREE.Mesh(new THREE.SphereGeometry(121, 32, 16), new THREE.MeshBasicMaterial({ color: 0x6fb3ff, wireframe: true, transparent: true, opacity: 0.07 }));
+    L.solar.s.add(hp);
+    lab("solar", "태양권 끝 (태양권계면, 약 120 AU)", new THREE.Vector3(0, 0, 121), "model", -1.6);
+  }
+  // 탐사선: 기준일의 거리(AU)와 1년에 멀어지는 거리. 방향은 하늘의 적경·적위 (대략)
+  const PROBES = [
+    ["보이저 1호", 257.5, 12.0, 173.1, "2026-11-18", 3.57], ["보이저 2호", 300.0, -59.5, 144, "2026-12-01", 3.2],
+    ["뉴 허라이즌스", 290.0, -20.5, 64, "2026-12-01", 2.9], ["파이어니어 10호 (교신 끊김)", 78.0, 26.0, 142, "2026-12-01", 2.5],
+    ["파이어니어 11호 (교신 끊김)", 282.5, -8.5, 117, "2026-12-01", 2.37]
+  ].map(([n, ra, dec, d0, t0, v]) => {
+    const dot = points([0, 0, 0], null, 6, 1); dot.material.color.set(0x9effa8); dot.material.blending = THREE.NormalBlending; L.solar.s.add(dot);
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(1, 0, 0)]), new THREE.LineBasicMaterial({ color: 0x9effa8, transparent: true, opacity: 0.25 }));
+    L.solar.s.add(line);
+    return { dir: radec(ra, dec), d0, jd0: Date.parse(t0) / 86400000 + 2440587.5, v, dot, line, lab: lab("solar", "🛰 " + n, new THREE.Vector3(), "pulsar") };
+  });
+  // L2: 해-지구를 잇는 선에서 지구 바깥쪽으로 약 150만 km (0.01 AU)
+  const L2SCOPES = [["제임스 웹 우주망원경", 0.0012, 0.0006], ["낸시 그레이스 로먼 우주망원경 (2026년 8월 발사)", -0.0011, -0.0004], ["유클리드 우주망원경", 0.0003, -0.0012]].map(([n, oy, oz]) => {
+    const dot = points([0, 0, 0], null, 6, 1); dot.material.color.set(0xffd36b); dot.material.blending = THREE.NormalBlending; L.solar.s.add(dot);
+    return { oy, oz, dot, lab: lab("solar", "🔭 " + n, new THREE.Vector3(), "odd", -5.0) };
+  });
+  const l2Lab = lab("solar", "L2 (지구 뒤 150만 km)", new THREE.Vector3(), "model", -5.4);
+  const hubbleLab = lab("solar", "🔭 허블 (지구 바로 옆, 고도 약 520km)", new THREE.Vector3(), "odd", -6.0);
+  let earthPos = new THREE.Vector3(1, 0, 0);
+  // ===== 달: 간단한 달 위치 공식 (오차 약 0.3°) =====
+  const moonBall = new THREE.Mesh(new THREE.SphereGeometry(1737.4 * KM_AU, 48, 24), new THREE.MeshLambertMaterial({ color: 0xbdbab3 }));
+  L.solar.s.add(moonBall);
+  const moonDot = points([0, 0, 0], null, 5, 1); moonDot.material.color.set(0xdedad0); moonDot.material.blending = THREE.NormalBlending; L.solar.s.add(moonDot);
+  const moonLab = lab("solar", "달", new THREE.Vector3(), "", -4.6);
+  function moonGeo(T) {   // 지구 중심, 황도 좌표, AU
+    const d = x => x * Math.PI / 180, sn = x => Math.sin(d(x)), cs = x => Math.cos(d(x));
+    const lon = 218.32 + 481267.881 * T + 6.29 * sn(134.9 + 477198.85 * T) - 1.27 * sn(259.2 - 413335.38 * T) + 0.66 * sn(235.7 + 890534.23 * T)
+      + 0.21 * sn(269.9 + 954397.70 * T) - 0.19 * sn(357.5 + 35999.05 * T) - 0.11 * sn(186.6 + 966404.05 * T);
+    const lat = 5.13 * sn(93.3 + 483202.03 * T) + 0.28 * sn(228.2 + 960400.87 * T) - 0.28 * sn(318.3 + 6003.18 * T) - 0.17 * sn(217.6 - 407332.20 * T);
+    const par = 0.9508 + 0.0518 * cs(134.9 + 477198.85 * T) + 0.0095 * cs(259.2 - 413335.38 * T) + 0.0078 * cs(235.7 + 890534.23 * T) + 0.0028 * cs(269.9 + 954397.70 * T);
+    const r = 6378.14 / Math.sin(d(par)) * KM_AU;
+    return [r * cs(lat) * cs(lon), r * cs(lat) * sn(lon), r * sn(lat)];
+  }
+
+  function updateSolar() {
+    const time = viewer.clock.currentTime, jd = time.dayNumber + time.secondsOfDay / 86400, T = (jd - 2451545) / 36525;
+    for (const o of planetObjs) { const h = helio(o.p.el, o.p.rt, T); const v = ecl2eq(h[0], h[1], h[2]); o.dot.position.copy(v); o.ball.position.copy(v); o.lab.pos.copy(v); if (o.p.name === "지구") earthPos = v; }
+    { const m = moonGeo(T), v = earthPos.clone().add(ecl2eq(m[0], m[1], m[2])); moonBall.position.copy(v); moonDot.position.copy(v); moonLab.pos.copy(v); moonDot.visible = !realScale && logD < -4.6; }
+    for (const p of PROBES) {
+      const d = Math.max(1, p.d0 + (jd - p.jd0) / 365.25 * p.v), v = p.dir.clone().multiplyScalar(d);
+      p.dot.position.copy(v); p.lab.pos.copy(v);
+      p.line.geometry.setFromPoints([new THREE.Vector3(), v]);
+    }
+    const out = earthPos.clone().normalize(), side = new THREE.Vector3().crossVectors(out, GZ).normalize(), up = new THREE.Vector3().crossVectors(side, out);
+    const l2 = earthPos.clone().addScaledVector(out, 0.01);
+    l2Lab.pos.copy(l2);
+    hubbleLab.pos.copy(earthPos);
+    for (const s of L2SCOPES) { const v = l2.clone().addScaledVector(side, s.oy).addScaledVector(up, s.oz); s.dot.position.copy(v); s.lab.pos.copy(v); }
+  }
+
+  // ===== 가까운 별 (광년, 실제 위치) =====
+  const STARS = [
+    ["알파 센타우리", hms(14, 39, 36), dms(-60, 50), 4.37], ["바너드별", hms(17, 57, 48), dms(4, 41), 5.96],
+    ["울프 359", hms(10, 56, 29), dms(7, 0), 7.86], ["시리우스", hms(6, 45, 9), dms(-16, 43), 8.6],
+    ["프로키온", hms(7, 39, 18), dms(5, 13), 11.5], ["알타이르", hms(19, 50, 47), dms(8, 52), 16.7],
+    ["베가", hms(18, 36, 56), dms(38, 47), 25], ["아크투루스", hms(14, 15, 40), dms(19, 11), 36.7],
+    ["북극성", hms(2, 31, 49), dms(89, 16), 433], ["베텔게우스", hms(5, 55, 10), dms(7, 24), 550],
+    ["리겔", hms(5, 14, 32), dms(-8, 12), 860], ["데네브", hms(20, 41, 26), dms(45, 17), 2600]
+  ];
+  L.stars.s.add(points([0, 0, 0], null, 6, 1));
+  // 오르트 구름: 태양을 둘러싼 얼음 덩어리의 거대한 껍질 (약 2천~10만 AU, 아직 직접 본 적 없는 추정)
+  { const rnd = mulberry(23), a = []; for (let i = 0; i < 9000; i++) { const r = (2000 + Math.pow(rnd(), 0.6) * 98000) / LY_AU; const v = new THREE.Vector3(rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1).normalize().multiplyScalar(r); a.push(v.x, v.y, v.z); }
+    const oc = points(a, null, 1.2, 0.35); oc.material.color.set(0xa9d4ff); L.stars.s.add(oc);
+    lab("stars", "오르트 구름 (혜성의 고향 · 추정)", new THREE.Vector3(0, 0, 1.2), "model", 0.8); }
+  lab("stars", "태양 (여기)", new THREE.Vector3(), "here");
+  const sp = [];
+  for (const [n, ra, dec, d] of STARS) { const v = radec(ra, dec).multiplyScalar(d); sp.push(v.x, v.y, v.z); lab("stars", n, v); }
+  L.stars.s.add(points(sp, null, 4, 0.95));
+  // 배경 별 (모형): 태양 주변에 흩어진 별
+  { const a = [], rnd = mulberry(7); for (let i = 0; i < 6000; i++) { const r = 3 + Math.pow(rnd(), 0.5) * 900; const v = new THREE.Vector3(rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1).normalize().multiplyScalar(r); a.push(v.x, v.y, v.z); } L.stars.s.add(points(a, null, 1.5, 0.5)); }
+
+  // ===== 우리은하 (광년, 관측을 바탕으로 한 모형) =====
+  function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  const galGroup = new THREE.Group(); L.galaxy.s.add(galGroup);   // 은하 중심이 원점
+  {
+    const rnd = mulberry(42), pos = [], col = [];
+    const sunG = new THREE.Vector3(-R_SUN, 0, 0);
+    const add = (x, y, z, r, g, b) => {
+      // 태양에서 멀고 중심 너머인 곳은 관측이 적어 흐리게(추정)
+      const far = Math.hypot(x - sunG.x, y - sunG.y) > 42000 ? 0.35 : 1;
+      const v = gal(x, y, z); pos.push(v.x, v.y, v.z); col.push(r * far, g * far, b * far);
+    };
+    const gauss = () => { let u = 0; for (let i = 0; i < 4; i++) u += rnd(); return (u - 2) / 2; };
+    // 중심 팽대부 + 막대 (태양-중심 선에 약 27° 기울어짐)
+    const bar = 27 * Math.PI / 180;
+    for (let i = 0; i < 14000; i++) {
+      const u = gauss() * 15000, v = gauss() * 4000, h = gauss() * 1800;
+      add(u * Math.cos(bar) - v * Math.sin(bar), u * Math.sin(bar) + v * Math.cos(bar), h, 1.0, 0.85, 0.55);
+    }
+    // 나선팔 4개 (로그 나선, 감김 각 약 12°)
+    for (let arm = 0; arm < 4; arm++) for (let i = 0; i < 11000; i++) {
+      const r = 7000 + Math.pow(rnd(), 0.8) * 45000;
+      const th = Math.log(r / 7000) / Math.tan(12 * Math.PI / 180) + arm * Math.PI / 2 + 0.6;
+      const spread = 1300 + r * 0.04;
+      const x = -r * Math.cos(th) + gauss() * spread, y = r * Math.sin(th) + gauss() * spread;
+      const blue = rnd() < 0.35;
+      add(x, y, gauss() * 500, blue ? 0.6 : 0.85, blue ? 0.75 : 0.82, blue ? 1.0 : 0.9);
+    }
+    // 원반의 흩어진 별
+    for (let i = 0; i < 12000; i++) { const r = Math.pow(rnd(), 0.6) * 52000, th = rnd() * 2 * Math.PI; add(r * Math.cos(th), r * Math.sin(th), gauss() * 900, 0.7, 0.7, 0.75); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    const m = ptsMat(1.6, 0xffffff, 0.55); m.vertexColors = true;
+    galGroup.add(new THREE.Points(g, m));
+  }
+  lab("galaxy", "⚫ 궁수자리 A* (은하 중심의 초대질량 블랙홀)", new THREE.Vector3(), "bh");
+  lab("galaxy", "반대편은 관측이 적어 추정한 모습", gal(30000, -20000, 0), "model");
+  lab("galaxy", "우리은하 (관측을 바탕으로 한 모형)", gal(-10000, 45000, 0), "model");
+  // 태양의 은하 궤도: 한 바퀴 약 2억 3천만 년, 원반을 위아래로 오르내림
+  const GAL_YR = 230, Z_AMP = 300, Z_PER = 70;           // 백만 년, 광년, 백만 년
+  const sunGalPos = tMyr => { const a = 2 * Math.PI * tMyr / GAL_YR; return gal(-R_SUN * Math.cos(a), R_SUN * Math.sin(a), 60 + Z_AMP * Math.sin(2 * Math.PI * tMyr / Z_PER)); };
+  {
+    const pts = []; for (let i = 0; i <= 400; i++) pts.push(sunGalPos(i / 400 * GAL_YR));
+    { const ol = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xffd36b, transparent: true, opacity: 0.35 })); ol.userData.orbit = true; L.galaxy.s.add(ol); }
+  }
+  const sunMark = points([0, 0, 0], null, 7, 1); sunMark.material.color.set(0xffd36b); sunMark.material.blending = THREE.NormalBlending; L.galaxy.s.add(sunMark);
+  const sunLab = lab("galaxy", "태양계 (여기)", new THREE.Vector3(), "here");
+  lab("galaxy", "오리온 팔", gal(-R_SUN + 1500, 4000, 0), "model");
+
+  // ===== 펄사·신기한 별·블랙홀 (실제 방향, 거리는 대략) =====
+  // 보이저 골든 레코드의 펄사 지도에 쓰인 14개 펄사 (거리는 1975년 자료 기준)
+  // [이름, 적경, 적위, 거리(광년), 자전 주기(초)] — 주기는 실제 관측값
+  const PULSARS = [
+    ["B1727-47", hms(17, 27), -47, 19200, 0.8298], ["B1451-68", hms(14, 51), -68, 950, 0.2634], ["B1240-64", hms(12, 40), -64, 27100, 0.3885],
+    ["B0833-45 (돛자리 펄사)", hms(8, 33), -45, 1630, 0.0893], ["B0950+08", hms(9, 50), 8, 330, 0.2531], ["B0823+26", hms(8, 23), 26, 2580, 0.5307],
+    ["B0531+21 (게 성운 펄사)", hms(5, 31), 21, 6500, 0.0337], ["B0525+21", hms(5, 25), 21, 6200, 3.7455], ["B0329+54", hms(3, 29), 54, 4240, 0.7145],
+    ["B2217+47", hms(22, 17), 47, 5220, 0.5385], ["B2016+28", hms(20, 16), 28, 1560, 0.5580], ["B1933+16", hms(19, 33), 16, 19600, 0.3587],
+    ["B1929+10", hms(19, 29), 10, 360, 0.2265], ["B1642-03", hms(16, 42), -3, 520, 0.3877]
+  ];
+  const ODD = [
+    ["에타 카리나이 (곧 폭발할지도 모르는 별)", hms(10, 45, 4), dms(-59, 41), 7500], ["큰개자리 VY (거대한 별)", hms(7, 22, 58), dms(-25, 46), 3900],
+    ["방패자리 UY (가장 큰 별 후보)", hms(18, 27, 36), dms(-12, 27), 5900], ["태비의 별 (이상하게 깜빡이는 별)", hms(20, 6, 15), dms(44, 27), 1470],
+    ["SGR 1806-20 (마그네타)", hms(18, 8, 40), dms(-20, 24), 42000], ["WR 104 (바람개비 별)", hms(18, 2, 4), dms(-23, 38), 8000],
+    ["안타레스 (붉은 초거성)", hms(16, 29, 24), dms(-26, 26), 550]
+  ];
+  const BHS = [
+    ["백조자리 X-1", hms(19, 58, 22), dms(35, 12), 7200], ["V404 백조자리", hms(20, 24, 4), dms(33, 52), 7800],
+    ["가이아 BH1 (가장 가까운 블랙홀 중 하나)", hms(17, 28, 41), -0.58, 1560], ["가이아 BH3", hms(19, 39, 19), dms(14, 55), 1926]
+  ];
+  const pulseMats = [];
+  function addSpecial(layer, origin) {
+    const mk = (list, color, size, cls, prefix, isPulsar, maxLog) => {
+      for (const [n, ra, dec, d, per] of list) {
+        const v = radec(ra, dec).multiplyScalar(d).add(origin);
+        const p = points([v.x, v.y, v.z], null, size, 1); p.material.color.set(color); p.material.blending = THREE.NormalBlending;
+        L[layer].s.add(p);
+        if (isPulsar) {
+          pulseMats.push({ m: p.material, ph: Math.random(), per });
+          // 펄사 지도처럼 태양에서 펄사까지 선
+          L[layer].s.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([origin, v]), new THREE.LineBasicMaterial({ color: 0x5fd6ff, transparent: true, opacity: 0.35 })));
+        }
+        lab(layer, prefix + n + (per ? ` · ${per < 0.1 ? (per * 1000).toFixed(0) + "밀리초" : per.toFixed(2) + "초"}마다 한 번` : ""), v, cls, maxLog);
+      }
+    };
+    mk(PULSARS, 0x7fe8ff, 5, "pulsar", "◉ ", true, layer === "galaxy" ? 4.9 : 99);
+    mk(ODD, 0xffb3e6, 5, "odd", "✦ ", false, layer === "galaxy" ? 4.6 : 99);
+    mk(BHS, 0xffad5c, 6, "bh", "⚫ ", false, layer === "galaxy" ? 4.6 : 99);
+    if (layer === "galaxy") L[layer].s.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([origin, new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: 0x5fd6ff, transparent: true, opacity: 0.25 })));
+  }
+  addSpecial("stars", new THREE.Vector3());
+  addSpecial("galaxy", gal(-R_SUN, 0, 60));
+  let gT = 0, gSpeed = 0;   // 은하 시간: 지금으로부터 백만 년, 1초에 몇 백만 년
+
+  // ===== 국부은하군 (광년, 실제 위치) — 우리은하 중심이 원점 =====
+  const GAL_SUN = gal(-R_SUN, 0, 0);   // 은하 중심에서 본 태양
+  const LOCAL = [
+    ["대마젤란은하", hms(5, 23, 34), dms(-69, 45), 163000], ["소마젤란은하", hms(0, 52, 44), dms(-72, 49), 200000],
+    ["안드로메다은하", hms(0, 42, 44), dms(41, 16), 2537000], ["삼각형자리은하", hms(1, 33, 51), dms(30, 40), 2730000],
+    ["M32", hms(0, 42, 42), dms(40, 52), 2490000], ["NGC 6822", hms(19, 44, 56), dms(-14, 48), 1630000],
+    ["IC 1613", hms(1, 4, 48), dms(2, 7), 2380000], ["WLM", hms(0, 1, 58), dms(-15, 28), 3040000]
+  ];
+  {
+    const a = [];
+    const mw = new THREE.Vector3(0, 0, 0);
+    L.local.s.add(points([0, 0, 0], null, 8, 1));
+    lab("local", "우리은하 (여기)", mw, "here");
+    for (const [n, ra, dec, d] of LOCAL) { const v = radec(ra, dec).multiplyScalar(d).sub(GAL_SUN); a.push(v.x, v.y, v.z); lab("local", n, v); }
+    const p = points(a, null, 6, 1); p.material.color.set(0xcfd9ff); L.local.s.add(p);
+    // 은하 원반 모양을 작게 보여 주는 점들
+    const rnd = mulberry(5), b = []; for (let i = 0; i < 3000; i++) { const r = Math.pow(rnd(), 0.7) * 50000, th = rnd() * 6.283; const v = gal(r * Math.cos(th), r * Math.sin(th), 0); b.push(v.x, v.y, v.z); }
+    L.local.s.add(points(b, null, 1.2, 0.5));
+  }
+
+  // ===== 우주 거대구조 (백만 광년) — 실제 은하단 몇 곳 + 거미줄 구조 모형 =====
+  const CLUSTERS = [
+    ["처녀자리 은하단", hms(12, 27), dms(12, 43), 54], ["거대 끌개", hms(16, 0), dms(-60, 0), 250],
+    ["머리털자리 은하단", hms(12, 59), dms(27, 58), 321], ["페르세우스 은하단", hms(3, 18), dms(41, 30), 240],
+    ["센타우루스 은하단", hms(12, 48), dms(-41, 18), 170], ["헤라클레스 은하단", hms(16, 5), dms(17, 45), 500],
+    ["섀플리 초은하단", hms(13, 25), dms(-31, 0), 650]
+  ];
+  {
+    const rnd = mulberry(99), nodes = [];
+    for (const [n, ra, dec, d] of CLUSTERS) { const v = radec(ra, dec).multiplyScalar(d); nodes.push(v); lab("cosmos", n, v); }
+    for (let i = 0; i < 140; i++) nodes.push(new THREE.Vector3(rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1).multiplyScalar(1500));
+    const a = [], c = [], gauss = () => { let u = 0; for (let i = 0; i < 4; i++) u += rnd(); return (u - 2) / 2; };
+    const REAL = typeof window.G2MRS === "string";
+    if (REAL) {
+      // 실제 관측: 2MRS 은하 목록 (하늘 전체, 약 4만 3천 개). 값은 0.1백만 광년 단위 정수
+      const bin = atob(window.G2MRS), n = bin.length / 6, dv = new DataView(new ArrayBuffer(bin.length));
+      for (let i = 0; i < bin.length; i++) dv.setUint8(i, bin.charCodeAt(i));
+      const den = window.G2MRS_D ? atob(window.G2MRS_D) : null;
+      for (let i = 0; i < n; i++) {
+        const x = dv.getInt16(i * 6, true) / 10, y = dv.getInt16(i * 6 + 2, true) / 10, z = dv.getInt16(i * 6 + 4, true) / 10;
+        a.push(x, y, z);
+        // 은하가 빽빽하게 모인 곳(은하단·벽)은 밝은 금빛, 듬성한 실과 빈 공간 가장자리는 보랏빛·푸른빛
+        const d = den ? den.charCodeAt(i) / 255 : 0.5, w = 0.45 + 0.75 * d;
+        c.push((0.45 + 0.55 * d) * w, (0.5 + 0.32 * d) * w, (1.0 - 0.45 * d) * w);
+      }
+      // 관측 목록 바깥(15억~45억 광년)은 거미줄 모형으로 이어 붙여요
+      const shellNodes = [];
+      for (let i = 0; i < 260; i++) { const v = new THREE.Vector3(gauss(), gauss(), gauss()).normalize().multiplyScalar(1500 + rnd() * 3000); shellNodes.push(v); }
+      for (const m of shellNodes) {
+        for (let i = 0; i < 70; i++) { a.push(m.x + gauss() * 40, m.y + gauss() * 40, m.z + gauss() * 40); c.push(0.9, 0.75, 0.55); }
+        const near = shellNodes.filter(q => q !== m).sort((p, q) => p.distanceTo(m) - q.distanceTo(m)).slice(0, 3);
+        for (const q of near) for (let i = 0; i < 60; i++) { const t = rnd(), mid = 1 - Math.abs(t - 0.5) * 2; a.push(m.x + (q.x - m.x) * t + gauss() * 30, m.y + (q.y - m.y) * t + gauss() * 30, m.z + (q.z - m.z) * t + gauss() * 30); c.push((0.45 + 0.35 * mid) * 0.8, (0.6 - 0.1 * mid) * 0.8, 0.8); }
+      }
+    }
+    // 색: 은하가 빽빽한 은하단은 따뜻한 금빛, 은하 실(필라멘트)은 푸른빛에서 보랏빛으로
+    const push = (x, y, z, r, g, b) => { const k = 0.75 + rnd() * 0.5; a.push(x, y, z); c.push(r * k, g * k, b * k); };
+    if (!REAL) for (const n of nodes) {
+      for (let i = 0; i < 160; i++) { const g = Math.abs(gauss()); push(n.x + gauss() * 18, n.y + gauss() * 18, n.z + gauss() * 18, 1.0, 0.82 - g * 0.2, 0.55 - g * 0.15); }
+      const near = nodes.filter(m => m !== n).sort((p, q) => p.distanceTo(n) - q.distanceTo(n)).slice(0, 3);
+      for (const m of near) for (let i = 0; i < 90; i++) {
+        const t = rnd(), mid = 1 - Math.abs(t - 0.5) * 2;   // 실 가운데일수록 보랏빛
+        push(n.x + (m.x - n.x) * t + gauss() * 14, n.y + (m.y - n.y) * t + gauss() * 14, n.z + (m.z - n.z) * t + gauss() * 14,
+             0.45 + 0.35 * mid, 0.6 - 0.1 * mid, 1.0);
+      }
+    }
+    const p = points(a, c, REAL ? 1.3 : 1.5, REAL ? 0.75 : 0.6); L.cosmos.s.add(p); window.__cosPts = p;
+    L.cosmos.s.add(points([0, 0, 0], null, 7, 1));
+    lab("cosmos", "우리은하 (여기)", new THREE.Vector3(), "here");
+    { const v = radec(hms(12, 30, 49), dms(12, 23)).multiplyScalar(53.5); const b = points([v.x, v.y, v.z], null, 6, 1); b.material.color.set(0xffad5c); b.material.blending = THREE.NormalBlending; L.cosmos.s.add(b); nameMarks.push(b); lab("cosmos", "⚫ M87* (처음으로 사진 찍힌 블랙홀)", v, "bh", 9.0); }
+    lab("cosmos", "라니아케아 초은하단 (우리가 속한 곳)", radec(hms(15, 0), -45).multiplyScalar(160), "model");
+    if (REAL) {
+      lab("cosmos", "점 하나하나가 실제 관측된 은하예요 (2MRS, 약 4만 3천 개)", new THREE.Vector3(700, 700, 700), "model", 9.8);
+      lab("cosmos", "은하수 원반에 가려 못 보는 띠", GY.clone().multiplyScalar(450), "model", 9.6);
+      lab("cosmos", "15억 광년 너머는 관측 목록이 없어 거미줄 모형으로 이어 그렸어요", new THREE.Vector3(-2600, 0, 1700), "model", 10.4);
+    } else lab("cosmos", "거미줄 구조는 모형 · 이름 붙은 은하단은 실제 위치", new THREE.Vector3(900, 900, 900), "model", 9.8);
+    // 관측 가능한 우주: 반지름 약 465억 광년의 공. 그 안을 은하가 고르게 채우고 있어요 (모형)
+    const RU = 46500;
+    { const h = [], hc = []; for (let i = 0; i < 50000; i++) { const r = RU * Math.cbrt(rnd()); if (r < (REAL ? 4500 : 1600)) continue; const v = new THREE.Vector3(gauss(), gauss(), gauss()).normalize().multiplyScalar(r); h.push(v.x, v.y, v.z); const w = 0.5 + rnd() * 0.5; hc.push(0.55 * w, 0.6 * w, 1.0 * w); }
+      const hpts = points(h, hc, 1.2, 0.45); L.cosmos.s.add(hpts); window.__haloPts = hpts; }
+    // 우주 배경 복사: 관측 가능한 우주의 가장자리에서 온 빛. 온도가 아주 조금씩(10만분의 1) 다른 얼룩무늬로,
+    // 플랑크 위성 지도처럼 차가운 곳은 파랑, 따뜻한 곳은 주황으로 칠해요 (통계적으로 비슷하게 만든 모형)
+    const cmbCanvas = document.createElement("canvas"); cmbCanvas.width = 512; cmbCanvas.height = 256;
+    {
+      const W = 512, H = 256, f = new Float32Array(W * H), r2 = mulberry(314);
+      for (let k = 0; k < 2600; k++) {
+        const lon = r2() * 2 * Math.PI, lat = Math.asin(r2() * 2 - 1), sz = 0.012 + Math.pow(r2(), 2) * 0.05, amp = (r2() - 0.5) * 2;
+        const cx = lon / (2 * Math.PI) * W, cy = (0.5 - lat / Math.PI) * H, ry = sz / Math.PI * H * 3, rx = ry / Math.max(0.15, Math.cos(lat));
+        for (let y = Math.max(0, Math.floor(cy - ry)); y < Math.min(H, cy + ry); y++) for (let dx = -Math.ceil(rx); dx <= rx; dx++) {
+          const x = ((Math.floor(cx) + dx) % W + W) % W, la = (0.5 - y / H) * Math.PI;
+          const ddx = dx / W * 2 * Math.PI * Math.cos(la), ddy = (y - cy) / H * Math.PI, q = (ddx * ddx + ddy * ddy) / (sz * sz);
+          if (q < 9) f[y * W + x] += amp * Math.exp(-q);
+        }
+      }
+      const g = cmbCanvas.getContext("2d"), im = g.createImageData(W, H);
+      for (let i = 0; i < W * H; i++) {
+        const t = Math.max(-1, Math.min(1, f[i] / 1.6));
+        const col = t < 0 ? [40 + 200 * (1 + t), 70 + 180 * (1 + t), 255] : [255, 245 - 150 * t, 230 - 210 * t];
+        im.data[i * 4] = col[0]; im.data[i * 4 + 1] = col[1]; im.data[i * 4 + 2] = col[2]; im.data[i * 4 + 3] = 255;
+      }
+      g.putImageData(im, 0, 0);
+    }
+    const cmbTex = new THREE.CanvasTexture(cmbCanvas);
+    const shell = new THREE.Mesh(new THREE.SphereGeometry(RU, 64, 32), new THREE.MeshBasicMaterial({ map: cmbTex, side: THREE.BackSide, transparent: true, opacity: 0.55, depthWrite: false }));
+    L.cosmos.s.add(shell);
+    window.__cmbShell = shell;
+    lab("cosmos", "우주 배경 복사: 우주가 38만 살 때 나온 가장 오래된 빛 (무늬는 모형)", new THREE.Vector3(0, 0, RU), "model");
+  }
+
+  // ===== 관측 자료: 외계행성, 유명한 성운·별무리, 가장 멀리 본 천체 =====
+  {
+    const put = (layer, list, color, size, cls, prefix, origin, maxLog) => {
+      for (const [n, ra, dec, d] of list) {
+        const v = radec(ra, dec).multiplyScalar(d).add(origin);
+        const p = points([v.x, v.y, v.z], null, size, 1); p.material.color.set(color); p.material.blending = THREE.NormalBlending; L[layer].s.add(p); nameMarks.push(p);
+        lab(layer, prefix + n, v, cls, maxLog);
+      }
+    };
+    // 외계행성 (NASA 외계행성 아카이브). 지금까지 6천 개가 넘게 찾았어요. 유명한 것만 골랐어요
+    const EXO = [
+      ["프록시마 b (가장 가까운 외계행성)", hms(14, 29, 43), dms(-62, 41), 4.24], ["트라피스트-1 (지구만 한 행성 7개)", hms(23, 6, 29), dms(-5, 2), 40.7],
+      ["페가수스자리 51 b (처음 찾은 외계행성, 1995)", hms(22, 57, 28), dms(20, 46), 50.6], ["TOI-700 d (생명 가능 지역)", hms(6, 28, 23), dms(-65, 35), 101.4],
+      ["K2-18 b (웹 망원경이 대기를 본 행성)", hms(11, 30, 14), dms(7, 35), 124], ["HD 209458 b (처음 대기를 본 행성)", hms(22, 3, 11), dms(18, 53), 157],
+      ["케플러-186 f (지구 크기, 생명 가능 지역)", hms(19, 54, 36), dms(43, 57), 579], ["WASP-39 b (웹 망원경이 이산화탄소를 찾은 행성)", hms(14, 29, 18), dms(-3, 26), 700],
+      ["케플러-452 b (지구의 사촌)", hms(19, 44, 1), dms(44, 17), 1800]
+    ];
+    put("stars", EXO, 0x9dffb0, 5, "obs", "🪐 ", new THREE.Vector3());
+    // 유명한 성운·별무리 (웹·허블 망원경 사진으로 유명한 곳)
+    const NEB = [
+      ["플레이아데스 (좀생이별)", hms(3, 47, 24), dms(24, 7), 444], ["헬릭스 성운 (신의 눈)", hms(22, 29, 39), dms(-20, 50), 655],
+      ["오리온 대성운 (별이 태어나는 곳)", hms(5, 35, 17), dms(-5, 23), 1344], ["말머리 성운", hms(5, 40, 59), dms(-2, 28), 1375],
+      ["남쪽 고리 성운 (웹 망원경 첫 사진)", hms(10, 7, 2), dms(-40, 26), 2500], ["창조의 기둥 (독수리 성운)", hms(18, 18, 48), dms(-13, 49), 6500],
+      ["용골자리 성운 (웹 망원경 첫 사진)", hms(10, 45, 0), dms(-59, 52), 8500], ["오메가 센타우리 (가장 큰 별무리)", hms(13, 26, 47), dms(-47, 29), 17090]
+    ];
+    put("stars", NEB.filter(x => x[3] < 1500), 0xc3a6ff, 5, "obs", "☁ ", new THREE.Vector3());
+    put("galaxy", NEB, 0xc3a6ff, 5, "obs", "☁ ", gal(-R_SUN, 0, 60), 4.6);
+    // 가장 멀리 본 천체: 지금 거리(백만 광년)와 빛이 출발한 때. 플랑크 2018 우주론 값으로 계산
+    const FAR = [
+      ["SMACS 0723 은하단 (웹 망원경 첫 사진)", hms(7, 23, 19), dms(-73, 27), 5100, 43],
+      ["GRB 090423 (가장 먼 감마선 폭발 중 하나)", hms(9, 55, 33), dms(18, 9), 29990, 132],
+      ["퀘이사 J0313−1806 (가장 먼 퀘이사 중 하나)", hms(3, 13, 44), dms(-18, 7), 29450, 131],
+      ["GN-z11 (허블·웹 망원경)", hms(12, 36, 25), dms(62, 15), 31860, 134],
+      ["JADES-GS-z14-0 (웹 망원경, 가장 먼 은하 중 하나)", hms(3, 32, 32), dms(-27, 47), 33830, 135]
+    ];
+    for (const [n, ra, dec, d, ago] of FAR) {
+      const v = radec(ra, dec).multiplyScalar(d);
+      const p = points([v.x, v.y, v.z], null, 7, 1); p.material.color.set(0xff9de2); p.material.blending = THREE.NormalBlending; L.cosmos.s.add(p); nameMarks.push(p);
+      L.cosmos.s.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), v]), new THREE.LineBasicMaterial({ color: 0xff9de2, transparent: true, opacity: 0.45 })));
+      const fl = lab("cosmos", `🔭 ${n} · ${ago / 10}억 년 전에 출발한 빛 · 지금은 ${Math.round(d / 100)}억 광년`, v, "far");
+      fl.extra = `${ago / 10}억 년 전에 출발한 빛 · 지금 거리 약 ${Math.round(d / 100)}억 광년`;
+    }
+  }
+  // ===== 별자리 (밝은 별의 실제 방향과 거리, 근삿값) =====
+  // 태양 가까이 확대하면 지구에서 보는 모양이 되고, 멀리서 돌려 보면 별들이 제각각 다른 거리에 있다는 걸 알 수 있어요
+  const conObjs = [], conLabs = [];
+  {
+    const S = (h, m, s, d, dm, ly) => radec(hms(h, m, s), dms(d, dm)).multiplyScalar(ly);
+    const CONS = [
+      { n: "오리온자리", st: { bet: S(5,55,10,7,24,548), rig: S(5,14,32,-8,-12,860), bel: S(5,25,8,6,21,250), sai: S(5,47,45,-9,-40,650), aln: S(5,40,46,-1,-57,1260), anl: S(5,36,13,-1,-12,2000), min: S(5,32,0,0,-18,1200), mei: S(5,35,8,9,56,1100) },
+        ln: [["bet","bel"],["aln","anl"],["anl","min"],["bet","aln"],["bel","min"],["aln","sai"],["min","rig"],["mei","bet"],["mei","bel"]] },
+      { n: "북두칠성 (큰곰자리)", st: { dub: S(11,3,44,61,45,123), mer: S(11,1,50,56,23,79), phe: S(11,53,50,53,42,84), meg: S(12,15,26,57,2,81), ali: S(12,54,2,55,58,83), miz: S(13,23,56,54,56,83), alk: S(13,47,32,49,19,104) },
+        ln: [["dub","mer"],["mer","phe"],["phe","meg"],["meg","dub"],["meg","ali"],["ali","miz"],["miz","alk"]] },
+      { n: "카시오페이아자리", st: { a: S(0,9,11,59,9,54), b: S(0,40,30,56,32,228), c: S(0,56,42,60,43,550), d: S(1,25,49,60,14,99), e: S(1,54,24,63,40,410) },
+        ln: [["a","b"],["b","c"],["c","d"],["d","e"]] },
+      { n: "백조자리", st: { den: S(20,41,26,45,17,2600), sad: S(20,22,14,40,15,1800), alb: S(19,30,43,27,58,430), gie: S(20,46,13,33,58,72), del: S(19,44,58,45,8,165) },
+        ln: [["den","sad"],["sad","alb"],["gie","sad"],["sad","del"]] },
+      { n: "여름철 대삼각형", st: { veg: S(18,36,56,38,47,25), den: S(20,41,26,45,17,2600), alt: S(19,50,47,8,52,16.7) },
+        ln: [["veg","den"],["den","alt"],["alt","veg"]], faint: true },
+      { n: "전갈자리", st: { acr: S(16,5,26,-19,-48,400), dsc: S(16,0,20,-22,-37,440), pi: S(15,58,51,-26,-7,590), ant: S(16,29,24,-26,-26,550), tau: S(16,35,53,-28,-13,470), eps: S(16,50,10,-34,-18,64), mu: S(16,51,52,-38,-3,500), zet: S(16,54,35,-42,-22,150), eta: S(17,12,9,-43,-14,72), the: S(17,37,19,-43,0,300), iot: S(17,47,35,-40,-8,1900), kap: S(17,42,29,-39,-2,480), lam: S(17,33,36,-37,-6,570) },
+        ln: [["acr","dsc"],["dsc","pi"],["dsc","ant"],["ant","tau"],["tau","eps"],["eps","mu"],["mu","zet"],["zet","eta"],["eta","the"],["the","iot"],["iot","kap"],["kap","lam"]] },
+      { n: "남십자자리", st: { acr: S(12,26,36,-63,-6,320), mim: S(12,47,43,-59,-41,280), gac: S(12,31,10,-57,-7,88), del: S(12,15,9,-58,-45,345) },
+        ln: [["acr","gac"],["mim","del"]] },
+      { n: "사자자리", st: { reg: S(10,8,22,11,58,79), eta: S(10,7,20,16,46,1270), alg: S(10,19,58,19,50,130), adh: S(10,16,41,23,25,260), ras: S(9,52,46,26,0,124), eps: S(9,45,51,23,46,250), zos: S(11,14,6,20,31,58), che: S(11,14,14,15,26,165), dnb: S(11,49,4,14,34,36) },
+        ln: [["reg","eta"],["eta","alg"],["alg","adh"],["adh","ras"],["ras","eps"],["alg","zos"],["zos","dnb"],["dnb","che"],["che","reg"]] }
+    ];
+    for (const c of CONS) {
+      const pts = [], segs = [];
+      for (const k in c.st) { const v = c.st[k]; pts.push(v.x, v.y, v.z); }
+      for (const [a, b] of c.ln) segs.push(c.st[a], c.st[b]);
+      const dots = points(pts, null, 3, 0.9); dots.material.color.set(0xdfe9ff); L.stars.s.add(dots);
+      const ls = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(segs), new THREE.LineBasicMaterial({ color: c.faint ? 0xffe08a : 0x6fa8ff, transparent: true, opacity: c.faint ? 0.35 : 0.55 }));
+      ls.userData.noGuide = true; L.stars.s.add(ls);
+      const cen = new THREE.Vector3(); let n = 0; for (const k in c.st) { cen.add(c.st[k]); n++; } cen.multiplyScalar(1 / n);
+      conObjs.push(dots, ls); conLabs.push(lab("stars", "✧ " + c.n, cen, "con"));
+    }
+  }
+  // ===== 보조선: 우주 전체를 볼 때 거리 눈금 = 위도·경도 선이 있는 구 (100억~400억 광년, 관측 가능한 우주 끝) =====
+  const ringLabs = [];
+  const latLonSphere = (r, col, op) => {
+    const v = [], seg = 96, P = (la, lo) => new THREE.Vector3(Math.cos(la) * Math.cos(lo) * r, Math.sin(la) * r, Math.cos(la) * Math.sin(lo) * r);
+    for (let i = 0; i < 24; i++) { const lo = i / 24 * Math.PI * 2; for (let k = 0; k < seg; k++) v.push(P(-Math.PI / 2 + k / seg * Math.PI, lo), P(-Math.PI / 2 + (k + 1) / seg * Math.PI, lo)); }   // 경선 24개 (15도 간격)
+    for (let j = -5; j <= 5; j++) { const la = j * Math.PI / 12; for (let k = 0; k < seg; k++) v.push(P(la, k / seg * Math.PI * 2), P(la, (k + 1) / seg * Math.PI * 2)); }   // 위선 11개 (15도 간격)
+    return new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(v), new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: op, depthWrite: false }));
+  };
+  for (const [r, name, op] of [[10000, "100억 광년", 0.1], [20000, "200억 광년", 0.1], [30000, "300억 광년", 0.1], [40000, "400억 광년", 0.1], [46500, "관측 가능한 우주 끝 · 465억 광년", 0.32]]) {
+    const sph = latLonSphere(r, 0x9fb4d8, op);
+    const rl = lab("cosmos", name, new THREE.Vector3(0, -r, 0), "ring", 99); ringLabs.push(rl);
+    sph.onBeforeRender = (rd, sc, camera) => { rl.pos.set(0, -r, 0).applyQuaternion(camera.quaternion); };   // 이름은 화면에서 구의 아래쪽 가장자리에
+    L.cosmos.s.add(sph);
+  }
+  // 화면 오른쪽 아래: 지금 보는 단계의 자료 출처
+  const SRC_SHORT = {
+    solar: "자료: NASA JPL 궤도 · 탐사선 정보", stars: "자료: 보이저 펄사 지도 · NASA 외계행성 아카이브",
+    galaxy: "천체 위치는 관측 · 은하 모양은 모형", local: "자료: 근방 은하 관측값",
+    cosmos: "자료: 2MRS 은하 목록 · 웹 망원경 관측"
+  };
+
+  // ===== 카메라: 지금 여기를 중심으로 돌리고 확대·축소 =====
+  const MIN_LOG = -9.2;   // 지구가 화면을 채울 만큼 확대
+  let focus = null;   // 누른 천체를 중심으로 확대해요 (어느 단계든)
+  const tgtCurs = {};
+  // 고른 천체가 있는 단계보다 더 들어가면 다른 단계(태양 중심)로 바뀌어 버리니, 그 단계 안에서만 확대해요
+  const focusMin = () => focus && focus.layer !== "solar" ? L[focus.layer].show[1] + 0.05 : MIN_LOG;
+  let logD = -3.0, targetLogD = null, yaw = 0.6, pitch = 0.9, on = false;
+  const fade = (x, [a, b, c, d]) => x <= a || x >= d ? 0 : x < b ? (x - a) / (b - a) : x > c ? (d - x) / (d - c) : 1;
+  function layerOpacity(obj, op) { obj.traverse(o => { if (o.material) { if (o.material.userData.base === undefined) o.material.userData.base = o.material.opacity; o.material.opacity = o.material.userData.base * op; } }); }
+  // 돌리는 방향은 은하 원반 기준: pitch가 90°에 가까우면 은하를 위에서 내려다봐요
+  const dirV = () => new THREE.Vector3().addScaledVector(GX, Math.cos(pitch) * Math.cos(yaw)).addScaledVector(GY, Math.cos(pitch) * Math.sin(yaw)).addScaledVector(GZ, Math.sin(pitch));
+  function frame() {
+    if (!on) return;
+    const inXR = renderer.xr.enabled && renderer.xr.isPresenting;
+    if (!inXR) requestAnimationFrame(frame); else vrInput();
+    viewer.clock.tick();
+    if (targetLogD !== null) { logD += (targetLogD - logD) * 0.06; if (Math.abs(targetLogD - logD) < 0.01) targetLogD = null; }
+    if (focus) { if (logD < focusMin()) logD += (focusMin() - logD) * 0.2; if (focus.layer !== "solar" && logD > L[focus.layer].show[3] - 0.05) focus = null; }
+    gT += gSpeed / 60;
+    const tt = performance.now() / 1000;
+    // 펄사: 실제 자전 주기마다 한 번 번쩍 (등대 불빛처럼 짧게)
+    for (const q of pulseMats) { const f = ((tt / q.per + q.ph) % 1); q.m.size = f < 0.12 ? 8 : 2.5; }
+    const W = innerWidth, H = innerHeight;
+    if (!inXR) { renderer.setSize(W, H, false); cam.aspect = W / H; cam.updateProjectionMatrix(); }
+    renderer.clear();
+    updateSolar();
+    const sunNow = sunGalPos(gT); sunMark.position.copy(sunNow); sunLab.pos.copy(sunNow);
+    const D = Math.pow(10, logD);   // 광년
+    // 은하를 볼 때는 중심을 태양에서 은하 중심으로 옮겨요
+    const gk = Math.min(1, Math.max(0, (logD - 3.6) / 1.2));
+    for (const key in L) {
+      const ly = L[key], op = fade(logD, ly.show);
+      ly.op = op;
+      if (op <= 0) continue;
+      let tgt = new THREE.Vector3();
+      if (key === "galaxy") tgt = sunNow.clone().multiplyScalar(1 - gk);
+      if (!tgtCurs[key]) tgtCurs[key] = tgt.clone();
+      tgtCurs[key].lerp(focus && focus.layer === key ? focus.pos : tgt, 0.12); tgt = tgtCurs[key].clone();   // 고른 천체를 중심으로
+      const d = D / ly.unit;
+      cam.position.copy(tgt).addScaledVector(dirV(), d);
+      cam.up.copy(GZ); cam.lookAt(tgt);
+      cam.near = d * 1e-4; cam.far = d * 1e4; cam.updateProjectionMatrix();
+      layerOpacity(ly.s, op);
+      if (inXR) {
+        cam.updateMatrixWorld(); ly.cam = cam.clone();   // 이름표 계산용 (렌더하면 cam이 머리 위치로 바뀌어요)
+        vrPlace(ly, d); cam.near = 0.02; cam.far = 1e6; renderer.render(ly.s, cam);
+      } else { renderer.render(ly.s, cam); ly.cam = cam.clone(); }
+      renderer.clearDepth();
+    }
+    // 이름표
+    for (const o of labels) {
+      const ly = L[o.layer]; o.vis = false;
+      if (!ly.op || ly.op < 0.25 || logD > o.maxLog) { o.el.style.display = "none"; continue; }
+      const v = o.pos.clone().project(ly.cam);
+      if (v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1) { o.el.style.display = "none"; continue; }
+      o.el.style.display = "block"; o.el.style.opacity = ly.op;
+      o.sx = (v.x + 1) / 2 * W; o.sy = (1 - v.y) / 2 * H; o.vis = true;
+      o.el.style.left = o.sx + "px"; o.el.style.top = o.sy + "px";
+    }
+    if (window.__placeCard) window.__placeCard();
+    if (inXR || labels.some(o => o._spr && o._spr.visible)) vrLabels();
+    // 크기 눈금
+    const width = 2 * D * Math.tan(cam.fov * Math.PI / 360) * W / H;
+    const fmt = n => n.toLocaleString("ko-KR", { maximumFractionDigits: n < 10 ? 1 : 0 });
+    let w = width < 0.05 ? `${fmt(width * LY_AU)} AU (지구-태양 거리 단위)` : width < 1e4 ? `${fmt(width)} 광년` : width < 1e8 ? `${fmt(width / 1e4)}만 광년` : `${fmt(width / 1e8)}억 광년`;
+    let topL = "cosmos", topOp = -1; for (const k in L) if ((L[k].op || 0) > topOp) { topOp = L[k].op || 0; topL = k; }
+    const info = `화면 폭 ≈ ${w}<small>${SRC_SHORT[topL]} · ⓘ</small>`;
+    if ($("cosInfo")._h !== info) { $("cosInfo").innerHTML = info; $("cosInfo")._h = info; }
+    const tl = Math.abs(gT) < 0.05 ? "은하 시간: 지금" : `은하 시간: ${gT > 0 ? "지금부터 " : ""}${fmt(Math.abs(gT))}백만 년 ${gT < 0 ? "전" : "뒤"}`;
+    $("cosTimeLab").textContent = tl + (gSpeed ? ` · 1초에 ${fmt(Math.abs(gSpeed))}백만 년 ${gSpeed > 0 ? "→" : "←"}` : "");
+  }
+
+  // ---- 손가락: 한 손가락이나 두 손가락으로 끌면 돌리기, 두 손가락 벌리기·오므리기 = 확대·축소, 비틀기 = 돌리기 ----
+  const ptr = new Map(); let pinch0 = 0, logD0 = 0, mid0 = null, ang0 = 0;
+  let vYaw = 0, vPitch = 0;   // 손을 떼도 조금 더 돌아가는 관성
+  const two = () => { const [a, b] = [...ptr.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, ang: Math.atan2(b.y - a.y, b.x - a.x) }; };
+  const turn = (dx, dy) => { const k = 0.008; yaw -= dx * k; pitch = Math.max(-1.55, Math.min(1.55, pitch + dy * k)); vYaw = -dx * k; vPitch = dy * k; };
+  cvs.addEventListener("pointerdown", e => {
+    cvs.setPointerCapture(e.pointerId); ptr.set(e.pointerId, { x: e.clientX, y: e.clientY }); targetLogD = null; vYaw = vPitch = 0;
+    if (ptr.size === 2) { const t = two(); pinch0 = t.d; logD0 = logD; mid0 = { x: t.mx, y: t.my }; ang0 = t.ang; }
+  });
+  cvs.addEventListener("pointermove", e => {
+    const p = ptr.get(e.pointerId); if (!p) return;
+    if (ptr.size === 1) turn(e.clientX - p.x, e.clientY - p.y);
+    p.x = e.clientX; p.y = e.clientY;
+    if (ptr.size === 2 && mid0) {
+      const t = two();
+      if (pinch0 > 0) logD = Math.max(MIN_LOG, Math.min(11.3, logD0 - Math.log10(t.d / pinch0) * 2));
+      turn(t.mx - mid0.x, t.my - mid0.y);            // 두 손가락을 같이 끌면 돌아가요
+      let da = t.ang - ang0; if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI;
+      yaw -= da;                                      // 두 손가락을 비틀면 돌아가요
+      mid0 = { x: t.mx, y: t.my }; ang0 = t.ang;
+    }
+  });
+  let downAt = null;
+  cvs.addEventListener("pointerdown", e => { downAt = ptr.size === 1 ? { x: e.clientX, y: e.clientY } : null; });
+  const up = e => {
+    // 살짝 누르기 = 그 천체를 중심으로
+    if (document.body.classList.contains("bbOn") || $("cosLabels").style.visibility === "hidden") downAt = null;   // 빅뱅 중이거나 조용한 화면일 때는 고르지 않아요
+    if (downAt && ptr.size === 1 && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) < 8) {
+      let best = null, bd = 34;
+      for (const o of labels) if (o.vis) { const d = Math.hypot(o.sx - e.clientX, o.sy - e.clientY); if (d < bd) { bd = d; best = o; } }
+      if (best) {
+        const isModel = best.el.classList.contains("model");
+        const isHome = best.el.classList.contains("here") && best.el.textContent !== "지구";
+        if (!isModel) focus = isHome ? null : best;
+        if (window.__infoAt) window.__infoAt(best);
+      } else if ($("cosCard")) $("cosCard").classList.remove("on");
+    }
+    downAt = null;
+    ptr.delete(e.pointerId); if (ptr.size < 2) { pinch0 = 0; mid0 = null; }
+  };
+  cvs.addEventListener("pointerup", up); cvs.addEventListener("pointercancel", up);
+  // 관성: 손을 떼면 천천히 멈춰요
+  setInterval(() => { if (!on || ptr.size) return; yaw += vYaw; pitch = Math.max(-1.55, Math.min(1.55, pitch + vPitch)); vYaw *= 0.92; vPitch *= 0.92; }, 16);
+  cvs.addEventListener("wheel", e => { e.preventDefault(); targetLogD = null; logD = Math.max(MIN_LOG, Math.min(11.3, logD + e.deltaY * 0.002)); }, { passive: false });
+
+  const earthLab = () => planetObjs.find(o => o.p.name === "지구").lab;
+  // 실제 크기 비율 보기 (태양계만): 켜면 점을 없애고 태양·행성을 실제 크기 공으로만 보여 줘요
+  let realScale = false;
+  function applyReal() {
+    $("cReal").classList.toggle("on", realScale);
+    for (const o of planetObjs) o.dot.visible = !realScale;
+    sunGlow.visible = !realScale;
+    sunDot.scale.setScalar(realScale ? 0.00465 / 0.03 : 1);
+  }
+  // 우주 배경 복사 켜기·끄기 (기본: 끔, 고른 값은 기억)
+  let cmbOn = false;
+  try { cmbOn = localStorage.getItem("cmb") === "1"; } catch (e) {}
+  const cmbLab = labels.find(o => o.el.textContent.startsWith("우주 배경 복사"));
+  function applyCmb() {
+    window.__cmbShell.visible = cmbOn;
+    if (cmbLab) cmbLab.maxLog = cmbOn ? 99 : -99;
+    $("cCmb").classList.toggle("on", cmbOn);
+    try { localStorage.setItem("cmb", cmbOn ? "1" : "0"); } catch (e) {}
+  }
+  $("cCmb").onclick = () => { cmbOn = !cmbOn; applyCmb(); if (cmbOn) toast("관측 가능한 우주의 가장자리에서 온 가장 오래된 빛이에요", 3000); };
+  applyCmb();
+  // ===== 빅뱅부터 지금까지 (약 25초 연출) =====
+  // 양자 요동으로 부글부글 → 한 점으로 빨려 들었다가 팍! → 흰 점이 커지며 식음(우주 배경 복사) → 암흑 시대
+  // → 아주 작은 거미줄 구조가 점점 커져 지금의 우주 거대구조가 돼요
+  // 마지막 은하 위치는 실제 관측값이고, 자라나는 과정은 쉽게 보여 주려고 만든 모형이에요
+  {
+    const gp = window.__cosPts, hp = window.__haloPts, shell = window.__cmbShell;
+    const base = gp.geometry.attributes.position.array.slice();
+    const scat = new Float32Array(base.length); { const r = mulberry(99); for (let i = 0; i < base.length; i++) { let g = 0; for (let k = 0; k < 4; k++) g += r(); scat[i] = (g - 2) * 160; } }
+    const fire = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+    fire.visible = false; L.cosmos.s.add(fire);
+    const txt = document.createElement("div"); txt.id = "bbText"; $("cosmos").appendChild(txt);
+    // 양자 요동: 화면 전체가 부글부글 끓는 모습 (작게 그려서 흐리게 키워요)
+    const qc = document.createElement("canvas"); qc.id = "bbFoam"; qc.width = 320; qc.height = 180; $("cosmos").appendChild(qc);
+    const qx = qc.getContext("2d"), qim = qx.createImageData(320, 180);
+    const rq = mulberry(7);
+    // 마우스(손가락) 주변은 요동이 더 거세져요
+    const mouse = { x: -1, y: -1, heat: 0 };
+    // 혼돈스러운 양자 요동: 거품이 아무 데서나 생겼다 사라지고, 마우스 근처는 훨씬 격렬해요
+    const fld = new Float32Array(320 * 180), hue = new Float32Array(320 * 180);
+    function splat(cx, cy, r, v, h) {
+      const r2 = r * r;
+      for (let y = Math.max(0, Math.floor(cy - r)); y <= Math.min(179, cy + r); y++)
+        for (let x = Math.max(0, Math.floor(cx - r)); x <= Math.min(319, cx + r); x++) {
+          const d2 = (x - cx) ** 2 + (y - cy) ** 2; if (d2 > r2) continue;
+          const i = y * 320 + x, w = v * (1 - d2 / r2); fld[i] += w; hue[i] = hue[i] * 0.5 + h * 0.5;
+        }
+    }
+    function foam(t, amp) {
+      mouse.heat *= 0.985;
+      for (let i = 0; i < fld.length; i++) fld[i] *= 0.78 + 0.1 * rq();          // 빠르게 사라짐
+      const n = 0;                                                                // 마우스 주변에만 요동이 있어요 (다른 곳은 까맣게)
+      for (let k = 0; k < n; k++) splat(rq() * 320, rq() * 180, 0.8 + rq() * rq() * 5, (rq() - 0.3) * 1.7, rq());
+      if (mouse.x >= 0) {                                                         // 마우스 주변은 격렬하게
+        const hs = 0.8 + mouse.heat, m = Math.floor(160 * hs);                   // 마우스 바로 주변에만 아주 작게
+        for (let k = 0; k < m; k++) {
+          const a = rq() * 6.283, rr = Math.abs(rq() + rq() - 1) * 7 * (0.5 + rq());
+          splat(mouse.x * 320 + Math.cos(a) * rr, mouse.y * 180 + Math.sin(a) * rr * 0.85, 0.6 + rq() * 1.0, (0.5 + rq()) * 1.2 * hs, 0.7 + rq() * 0.3);
+        }
+      }
+      const d = qim.data, fl = 0.85 + 0.3 * rq();                                // 화면 전체가 깜빡거려요
+      for (let i = 0; i < fld.length; i++) {
+        const v = Math.max(0, fld[i]) * amp * fl, h = hue[i], j = i * 4;
+        const w = Math.min(1, v * v * 0.25);                                     // 아주 센 곳은 하얗게
+        d[j] = Math.min(255, (90 + 140 * h) * v + 255 * w);
+        d[j + 1] = Math.min(255, (40 + 60 * (1 - h)) * v + 255 * w);
+        d[j + 2] = Math.min(255, (200 + 55 * (1 - h)) * v + 255 * w);
+        d[j + 3] = 255;
+      }
+      qx.putImageData(qim, 0, 0);
+    }
+    // ---- 빅뱅부터: 우주의 나이와 크기 ----
+    // 나이는 연출 시간에 맞춘 눈금(로그)이고, 크기는 그 나이일 때 '지금 볼 수 있는 우주'의 지름이에요 (플랑크 2018 값으로 근사)
+    const YR = 31557600, KEY = [[3.4, 1e-36], [3.9, 1], [4.4, 180], [5.0, 1e3 * YR], [6.0, 3.8e5 * YR], [9.0, 1e8 * YR], [12.0, 1e9 * YR], [19.0, 1.38e10 * YR]];
+    const ageAt = t => {
+      if (t <= KEY[0][0]) return 0;
+      for (let i = 1; i < KEY.length; i++) if (t <= KEY[i][0]) {
+        const [t0, a0] = KEY[i - 1], [t1, a1] = KEY[i], f = (t - t0) / (t1 - t0);
+        return Math.exp(Math.log(a0) + (Math.log(a1) - Math.log(a0)) * f);
+      }
+      return KEY[KEY.length - 1][1];
+    };
+    const T_H = 14.44e9 * YR, OL = 0.69, OM = 0.31, T_EQ = 5.1e4 * YR;
+    const aMat = s => Math.pow(OM / OL, 1 / 3) * Math.pow(Math.sinh(1.5 * Math.sqrt(OL) * s / T_H), 2 / 3);
+    const scaleAt = s => s >= T_EQ ? aMat(s) : aMat(T_EQ) * Math.sqrt(s / T_EQ);
+    const fmtAge = s => {
+      if (s <= 0) return "0초";
+      if (s < 1e-3) { const e = Math.floor(Math.log10(s)); return `10^${e}초`.replace(/\^(-?\d+)/, (m, d) => d.split("").map(c => "⁰¹²³⁴⁵⁶⁷⁸⁹"[c] || "⁻").join("")); }
+      if (s < 60) return `${s < 10 ? s.toFixed(2) : Math.round(s)}초`;
+      if (s < 3600) return `${Math.round(s / 60)}분`;
+      if (s < 86400) return `${Math.round(s / 3600)}시간`;
+      const y = s / YR;
+      if (y < 1) return `${Math.round(s / 86400)}일`;
+      if (y < 1e4) return `${Math.round(y).toLocaleString("ko-KR")}년`;
+      if (y < 1e8) return `${(y / 1e4).toLocaleString("ko-KR", { maximumFractionDigits: y < 1e5 ? 1 : 0 })}만 년`;
+      return `${(y / 1e8).toLocaleString("ko-KR", { maximumFractionDigits: y < 1e9 ? 1 : 0 })}억 년`;
+    };
+    const fmtSize = a => {
+      const ly = 2 * 46.5e9 * a, m = ly * 9.4607e15;
+      if (m < 1) return `${(m * 100).toPrecision(2)}cm`;
+      if (m < 1000) return `${m.toPrecision(2)}m`;
+      if (ly < 0.01) return `${Math.round(m / 1000).toLocaleString("ko-KR")}km`;
+      if (ly < 1e4) return `${ly.toLocaleString("ko-KR", { maximumFractionDigits: ly < 10 ? 2 : 0 })}광년`;
+      if (ly < 1e8) return `${(ly / 1e4).toLocaleString("ko-KR", { maximumFractionDigits: 0 })}만 광년`;
+      return `${(ly / 1e8).toLocaleString("ko-KR", { maximumFractionDigits: 0 })}억 광년`;
+    };
+    const clock = document.createElement("div"); clock.id = "bbClock"; $("cosmos").appendChild(clock);
+    // 계기판처럼: 0으로 가득 찬 긴 숫자가 앞자리부터 차오르며 커져요 (앞쪽의 0은 흐리게)
+    const odo = (v, n) => {
+      let d = "0";
+      if (v >= 1) {   // 유효숫자 12자리까지만 쓰고 나머지는 0 (계산 오차로 999… 가 나오지 않게)
+        const [mt, ex] = v.toExponential(11).split("e"), dg = mt.replace(".", ""), e = +ex;
+        d = e >= 11 ? dg + "0".repeat(e - 11) : dg.slice(0, e + 1);
+      }
+      d = d.padStart(n, "0").slice(-n);
+      const g = d.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+      const k = g.search(/[1-9]/);
+      return k < 0 ? `<i>${g}</i>` : `<i>${g.slice(0, k)}</i>${g.slice(k)}`;
+    };
+    // 글자 없이 숫자와 단위만: 시간은 sec → years, 크기는 m → km → ly 로 바뀌어요. 지금에 가까워지면 사라져요
+    function showClock(t) {
+      const s = ageAt(t), a = s > 0 ? scaleAt(s) : 0, m = 2 * 46.5e9 * a * 9.4607e15;
+      const [tv, tu] = s < YR ? [s, "sec"] : [s / YR, "years"];
+      const [lv, lu] = m < 1e3 ? [m, "m"] : m < 9.4607e15 ? [m / 1e3, "km"] : [m / 9.4607e15, "ly"];
+      clock.innerHTML = `<b>${odo(tv, 14)}</b><em>${tu}</em><b>${odo(lv, 14)}</b><em>${lu}</em>`;
+      clock.style.opacity = t < 18.5 ? 1 : 0;
+    }
+    let bb = null;
+    const ease = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+    const setOp = (o, v) => { o.material.userData.base = v; o.material.opacity = v; };
+    function bbEnd(natural) {
+      if (!bb) return;
+      const s = bb; bb = null;
+      gp.geometry.attributes.position.array.set(base); gp.geometry.attributes.position.needsUpdate = true;
+      for (const [o, v] of s.vis) o.visible = v;
+      for (const [o, v] of s.ops) setOp(o, v);
+      cmbOn = false;   // 끝나면 우주 배경 복사는 꺼 둬요
+      gp.scale.set(1, 1, 1); hp.scale.set(1, 1, 1); shell.scale.set(1, 1, 1); fire.visible = false;
+      qc.style.display = "none"; document.body.classList.remove("bbOn"); cam.clearViewOffset();
+      dispatchEvent(new Event("bbdone"));
+      shell.material.side = THREE.BackSide; shell.material.needsUpdate = true;
+      $("cosLabels").style.visibility = ""; txt.style.opacity = 0; $("cBB").classList.remove("on"); $("cBB").textContent = "💥 빅뱅부터";
+      applyCmb();
+      if (natural !== true) clock.style.opacity = 0;
+      if (natural === true) {
+        // 감동이 남도록: 끝난 직후에는 이름표·표시 점·선을 숨기고, 직접 움직이기 시작하면 나타나요
+        for (const m of nameMarks) m.visible = false;
+        for (const o of L.cosmos.s.children) if (o.isLine) o.visible = false;
+        $("cosLabels").style.visibility = "hidden";
+        const wake = () => {
+          removeEventListener("wheel", wake); cvs.removeEventListener("pointerdown", wake); removeEventListener("keydown", wake);
+          setTimeout(() => { $("cosLabels").style.visibility = ""; applyName(); applyLine(); clock.style.opacity = 0; }, 300);
+        };
+        setTimeout(() => { addEventListener("wheel", wake); cvs.addEventListener("pointerdown", wake); addEventListener("keydown", wake); }, 400);
+      }
+    }
+    function bbStart() {
+      if (bb) { bbEnd(); return; }
+      mouse.x = -1; mouse.heat = 0;
+      document.body.classList.add("bbOn");   // 양자 요동부터 끝날 때까지 화면에는 우주만 보여요
+      focus = null; targetLogD = null; logD = 11.0;
+      const vis = [], ops = [];
+      for (const o of L.cosmos.s.children) { vis.push([o, o.visible]); o.visible = false; }
+      for (const o of [gp, hp, shell]) ops.push([o, o.material.userData.base !== undefined ? o.material.userData.base : o.material.opacity]);
+      $("cosLabels").style.visibility = "hidden"; $("cosCard").classList.remove("on");
+      $("cBB").classList.add("on"); $("cBB").textContent = "⏹ 그만 보기";
+      qc.style.display = "block"; qc.style.opacity = 1; qc.style.transform = "scale(1)";
+      shell.material.side = THREE.DoubleSide; shell.material.needsUpdate = true;
+      bb = { t0: performance.now(), vis, ops, cmbBase: ops[2][1] };
+      requestAnimationFrame(bbTick);
+    }
+    const STEPS = [
+      [0, "🫧 빅뱅 전", "아무것도 없는 것 같지만, 아주 작은 세계는 끊임없이 부글부글 끓고 있어요 (양자 요동)"],
+      [3.4, "💥 그리고 순식간에 — 팍!", "눈 깜짝할 새보다 훨씬 짧은 순간에 우주가 엄청나게 부풀어요"],
+      [5.0, "🔥 아주 뜨겁고 밝은 우주", "커지면서 조금씩 식어 가요"],
+      [7.6, "🌡 38만 년 뒤", "우주가 식어 빛이 처음으로 멀리 퍼져요. 이 빛이 지금도 보이는 '우주 배경 복사'예요. 얼룩무늬는 양자 요동이 남긴 흔적이에요"],
+      [10.4, "🌑 암흑 시대", "빛나는 별이 아직 없어요. 얼룩진 곳으로 가스가 천천히 모여요"],
+      [12.0, "✨ 첫 별과 은하", "모인 곳에서 별과 은하가 불을 켜요. 처음엔 아주 작은 거미줄이에요"],
+      [15.5, "🕸 수십억 년 동안", "우주가 커지면서 거미줄 구조도 함께 자라요"],
+      [22.5, "🌌 지금 · 138억 년 뒤", "우리은하는 이 거미줄 속 작은 점 하나예요"]
+    ];
+    function bbTick() {
+      if (!bb) return;
+      const tf = (performance.now() - bb.t0) / 1000;                 // 양자 요동이 끓는 시간
+      const t = bb.tc ? 3.0 + (performance.now() - bb.tc) / 1000 : Math.min(2.9, tf);   // 누르기 전에는 빅뱅 직전에서 기다려요
+
+      if (t > 4) yaw += 0.0012;
+      let st = STEPS[0]; for (const s of STEPS) if (t >= s[0]) st = s;
+      txt.style.display = "none";   // 설명 글은 띄우지 않아요 (그림만)
+      // 1) 양자 요동 (0~3.4초): 점점 세게 끓다가, 3.0~3.4초에 가운데 한 점으로 빨려 들어가요
+      if (t < 3.45) {
+        foam(tf, 0.55 + 0.45 * Math.min(1, tf / 2.5));
+        const sq = t < 3.0 ? 1 : 1 - ease((t - 3.0) / 0.25);   // 누르면 순식간에 까맣게
+        qc.style.transform = "none"; qc.style.opacity = sq;
+        qc.style.display = sq > 0.01 ? "block" : "none";
+      } else qc.style.display = "none";
+      if (!bb.tc) { clock.style.opacity = 0; requestAnimationFrame(bbTick); return; }   // 누를 때까지 양자 요동만 계속
+      showClock(t);
+      // 누른 곳에서 빅뱅이 일어나고, 우주가 커지면서 천천히 화면 가운데로 와요
+      { const W = innerWidth, H = innerHeight, f = 1 - ease((t - 6.0) / 10.0);
+        cam.setViewOffset(W, H, (W / 2 - bb.cx) * f, (H / 2 - bb.cy) * f, W, H); }
+      // 2) 팍! 흰 점에서 공이 생겨 계속 커져요. 공의 겉면은 우주 배경 복사 무늬 (끝까지 남아요)
+      //    마지막엔 지금의 관측 가능한 우주 크기(반지름 약 465억 광년)가 돼요
+      const R = 46500;
+      const grow = ease((t - 3.5) / 15.5), rad = R * Math.pow(10, -3.0 * (1 - grow));   // 1000분의 1 → 실제 크기
+      if (t >= 3.4) {
+        shell.scale.setScalar(rad / R);
+        const cv = 0.5 * ease((t - 3.6) / 1.2) * (1 - ease((t - 15.5) / 4.5));   // 충분히 커지면 사라져요
+        setOp(shell, cv); shell.visible = cv > 0.005;
+      } else shell.visible = false;
+      // 3) 공 안쪽은 처음에 뜨거운 안개로 가득 → 커지면서 안개가 걷혀요
+      if (t >= 3.4 && t < 13) {
+        fire.scale.setScalar(rad * 0.985);
+        const c = ease((t - 3.6) / 4);
+        fire.material.color.setRGB(1, 1 - 0.35 * c, 1 - 0.75 * c);
+        setOp(fire, t < 3.7 ? 1 : 0.85 * (1 - ease((t - 5.5) / 6.5)));
+        fire.visible = true;
+      } else fire.visible = false;
+      // 4) 안개가 걷히며 안쪽에 무언가 보이고, 우주와 함께 커져서 우주 거대구조가 돼요
+      const ap = ease((t - 7.5) / 4.0);
+      const sc = rad / R;
+      const k = 1 - ease((t - 8.0) / 10.0);
+      const arr = gp.geometry.attributes.position.array;
+      for (let i = 0; i < arr.length; i++) arr[i] = base[i] + scat[i] * k * 0.5;
+      gp.geometry.attributes.position.needsUpdate = true;
+      gp.scale.setScalar(sc); hp.scale.setScalar(sc);
+      setOp(gp, bb.ops[0][1] * ap); setOp(hp, bb.ops[1][1] * ap);
+      gp.visible = ap > 0.01; hp.visible = ap > 0.01;
+      if (t > 21.5) { bbEnd(true); return; }
+      if (t < 0.3) $("toast").style.opacity = 0;
+      requestAnimationFrame(bbTick);
+    }
+    $("cBB").onclick = bbStart;
+    const hint = document.createElement("div"); hint.id = "bbHint"; hint.textContent = "👆 눌러서 우주를 시작하세요"; $("cosmos").appendChild(hint);
+    // 빅뱅은 '탭(클릭)'으로: 누르고 거의 안 움직이고 바로 떼면 시작해요. 손가락으로 끌면 그 자리에 양자 요동만 생겨요
+    let tapAt = null;
+    cvs.addEventListener("pointerdown", e => {
+      if (!bb || bb.tc) return;
+      tapAt = { x: e.clientX, y: e.clientY, t: performance.now() };
+      mouse.x = e.clientX / innerWidth; mouse.y = e.clientY / innerHeight;   // 손가락을 댄 곳에 바로 요동이 생겨요
+    });
+    addEventListener("pointerup", e => {
+      if (!bb || bb.tc || !tapAt) return;
+      const moved = Math.hypot(e.clientX - tapAt.x, e.clientY - tapAt.y), dt = performance.now() - tapAt.t;
+      tapAt = null;
+      if (moved < 12 && dt < 400) { bb.tc = performance.now(); bb.cx = e.clientX; bb.cy = e.clientY; }
+    });
+    addEventListener("keydown", e => { if (e.key === "Escape") bbEnd(); });
+    cvs.addEventListener("pointermove", e => {
+      if (!bb || bb.tc) return;
+      const nx = e.clientX / innerWidth, ny = e.clientY / innerHeight;
+      if (mouse.x >= 0) mouse.heat = Math.min(1.6, mouse.heat + Math.hypot(nx - mouse.x, ny - mouse.y) * 6);   // 많이 휘저을수록 더 뜨거워져요
+      mouse.x = nx; mouse.y = ny;
+    });
+    window.__bbStart = () => { if (!bb) bbStart(); };
+    window.__bbEndNow = () => { if (bb) bbEnd(); };
+    document.querySelectorAll("#cosTop [data-lv]").forEach(b => b.addEventListener("click", bbEnd));
+  }
+  // 이름 표시, 궤도·보조선 표시 켜기·끄기 (기본: 켬, 고른 값은 기억)
+  const getOpt = (k) => { try { return localStorage.getItem(k) !== "0"; } catch (e) { return true; } };
+  const setOpt = (k, v) => { try { localStorage.setItem(k, v ? "1" : "0"); } catch (e) {} };
+  let nameOn = getOpt("cosName"), lineOn = getOpt("cosLine");
+  const guides = [], orbits = [];
+  for (const k in L) if (L[k] && L[k].s) L[k].s.traverse(o => { if (o.userData.noGuide) return; if (o.userData.orbit) orbits.push(o); else if (o.isLine || (o.isMesh && o.material && o.material.wireframe)) guides.push(o); });
+  let orbitOn = getOpt("cosOrbit");
+  function applyOrbit() { for (const o of orbits) o.visible = orbitOn; $("cOrbit").classList.toggle("on", orbitOn); setOpt("cosOrbit", orbitOn); }
+  // 탐사선·L2 망원경의 초록·분홍 점은 이름표를 대신하는 표시라서 이름과 함께 켜고 꺼요
+  function applyName() { for (const m of nameMarks) m.visible = nameOn; for (const o of PROBES) o.dot.visible = nameOn; for (const o of L2SCOPES) o.dot.visible = nameOn; $("cosLabels").style.display = nameOn ? "" : "none"; $("cName").classList.toggle("on", nameOn); setOpt("cosName", nameOn); }
+  function applyLine() { for (const o of guides) o.visible = lineOn; for (const l of ringLabs) l.maxLog = lineOn ? 99 : -99; $("cLine").classList.toggle("on", lineOn); setOpt("cosLine", lineOn); }
+  const srcToggle = () => { $("cosSrc").classList.toggle("on"); $("cSrc").classList.toggle("on", $("cosSrc").classList.contains("on")); };
+  $("cOptB").onclick = () => { $("cosOpt").classList.toggle("on"); $("cOptB").classList.toggle("on", $("cosOpt").classList.contains("on")); };
+  cvs.addEventListener("pointerdown", () => { $("cosOpt").classList.remove("on"); $("cOptB").classList.remove("on"); });
+  $("cSrc").onclick = srcToggle; $("cosInfo").onclick = srcToggle; $("cSrcX").onclick = srcToggle;
+  let conOn = getOpt("cosCon");
+  function applyCon() { for (const o of conObjs) o.visible = conOn; for (const l of conLabs) l.maxLog = conOn ? 99 : -99; $("cCon").classList.toggle("on", conOn); setOpt("cosCon", conOn); }
+  $("cCon").onclick = () => { conOn = !conOn; applyCon(); if (conOn) toast("별자리: 태양 가까이 확대하면 지구에서 보는 모양, 멀리서 돌리면 별마다 거리가 달라요", 4000); };
+  applyCon();
+  $("cName").onclick = () => { nameOn = !nameOn; applyName(); };
+  $("cLine").onclick = () => { lineOn = !lineOn; applyLine(); };
+  $("cOrbit").onclick = () => { orbitOn = !orbitOn; applyOrbit(); };
+  applyName(); applyLine(); applyOrbit();
+  // ===== VR (메타 퀘스트 등 WebXR): 우주가 눈앞 2m 거리에 떠 있어요 =====
+  // 오른쪽 스틱: 돌리기 · 왼쪽 스틱 위아래: 확대·축소 · 고개를 움직이면 입체로 둘러볼 수 있어요
+  const VR_DIST = 2.0;                                       // 지금 보는 중심이 눈앞 2m에 오게
+  const vrAnchor = new THREE.Matrix4().makeTranslation(0, 1.5, 0);
+  let vrOn = false;
+  const vrMats = { inv: new THREE.Matrix4(), s: new THREE.Matrix4(), m: new THREE.Matrix4() };
+  function vrPlace(ly, d) {                                   // 데스크톱 카메라 자리를 내 눈 자리로 옮겨 놓듯 우주 전체를 옮겨요
+    const s = VR_DIST / d;
+    vrMats.inv.copy(cam.matrixWorld).invert();
+    vrMats.s.makeScale(s, s, s);
+    ly.s.matrixAutoUpdate = false;
+    ly.s.matrix.copy(vrAnchor).multiply(vrMats.s).multiply(vrMats.inv);
+    ly.s.matrixWorldNeedsUpdate = true;
+  }
+  function vrRestore() { for (const k in L) { const sc = L[k].s; sc.matrixAutoUpdate = true; sc.position.set(0, 0, 0); sc.scale.set(1, 1, 1); sc.quaternion.identity(); sc.updateMatrix(); } }
+  // VR 안의 이름표 (화면 위 글자는 VR에서 안 보이니 3D 글자판으로)
+  function vrLabel(o) {
+    if (o._spr) return o._spr;
+    const t = o.el.textContent, cv = document.createElement("canvas"), g = cv.getContext("2d");
+    g.font = "600 44px -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif";
+    const w = Math.ceil(g.measureText(t).width) + 24; cv.width = w; cv.height = 64;
+    g.font = "600 44px -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif";
+    g.fillStyle = "rgba(0,0,0,.45)"; g.fillRect(0, 6, w, 52);
+    g.fillStyle = getComputedStyle(o.el).color || "#fff"; g.textBaseline = "middle"; g.fillText(t, 12, 33);
+    const tex = new THREE.CanvasTexture(cv); tex.minFilter = THREE.LinearFilter;
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false }));
+    sp.center.set(-0.08, 0.5); sp.userData.aspect = w / 64; sp.userData.noGuide = true; sp.renderOrder = 999;
+    L[o.layer].s.add(sp); o._spr = sp; return sp;
+  }
+  function vrLabels() {
+    const D = Math.pow(10, logD);
+    for (const o of labels) {
+      const show = vrOn && o.vis && nameOn && $("cosLabels").style.visibility !== "hidden";
+      if (!show) { if (o._spr) o._spr.visible = false; continue; }
+      const sp = vrLabel(o), h = 0.035 * (D / L[o.layer].unit) / VR_DIST;   // 2m 앞에서 글자 높이 약 3.5cm
+      sp.visible = true; sp.position.copy(o.pos); sp.scale.set(h * sp.userData.aspect, h, 1);
+      sp.material.opacity = L[o.layer].op || 1;
+    }
+  }
+  // 컨트롤러 스틱
+  function vrInput() {
+    const ss = renderer.xr.getSession(); if (!ss) return;
+    for (const src of ss.inputSources) {
+      const gp = src.gamepad; if (!gp || gp.axes.length < 4) continue;
+      const x = gp.axes[2], y = gp.axes[3], dz = v => Math.abs(v) < 0.15 ? 0 : v;
+      if (src.handedness === "left") { if (dz(y)) { logD = Math.min(11.3, Math.max(MIN_LOG, logD + dz(y) * 0.03)); targetLogD = null; } }
+      else { yaw -= dz(x) * 0.03; pitch = Math.max(-1.55, Math.min(1.55, pitch - dz(y) * 0.03)); }
+    }
+  }
+  if (navigator.xr && navigator.xr.isSessionSupported) {
+    navigator.xr.isSessionSupported("immersive-vr").then(ok => { if (ok) $("cVR").style.display = ""; }).catch(() => {});
+  }
+  $("cVR").onclick = async () => {
+    if (vrOn) { const ss = renderer.xr.getSession(); if (ss) ss.end(); return; }
+    try {
+      if (window.__bbEndNow) window.__bbEndNow();
+      const ss = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "bounded-floor", "hand-tracking"] });
+      renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType("local-floor");
+      await renderer.xr.setSession(ss);
+      vrOn = true; $("cVR").classList.add("on");
+      renderer.setAnimationLoop(frame);
+      ss.addEventListener("end", () => {
+        vrOn = false; $("cVR").classList.remove("on");
+        renderer.setAnimationLoop(null); renderer.xr.enabled = false; vrRestore();
+        for (const o of labels) if (o._spr) o._spr.visible = false;
+        requestAnimationFrame(frame);
+      });
+    } catch (e) { toast("VR을 시작할 수 없어요: " + (e.message || e), 4000); }
+  };
+  // ===== 볼거리 사진과 설명 (NASA 이미지·영상 라이브러리에서 인터넷으로 불러와요) =====
+  // k: 이름표 앞부분, id: NASA 사진 번호, q: 번호가 없거나 안 열리면 찾아볼 검색어
+  const PHOTOS = [
+    { k: ["태양"], t: "태양", q: "sun solar dynamics observatory full disk", d: "지구 109개가 나란히 들어가는 크기예요. 태양 하나가 태양계 전체 무게의 99.8%를 차지해요. 햇빛이 지구까지 오는 데 약 8분 20초 걸려요." },
+    { k: ["수성"], t: "수성", q: "mercury messenger global mosaic", d: "태양에서 가장 가까운 행성이에요. 낮에는 430℃, 밤에는 영하 180℃까지 내려가요. 공기가 거의 없어서 이불 없이 자는 것과 같아요." },
+    { k: ["금성"], t: "금성", q: "venus mariner 10", d: "두꺼운 구름에 덮여 표면 온도가 약 465℃예요. 문 닫은 차 안이 뜨거워지는 것처럼, 열이 빠져나가지 못해요. 다른 행성과 반대 방향으로 천천히 돌아요." },
+    { k: ["지구"], t: "지구", q: "blue marble earth", d: "우리가 사는 곳이에요. 지금까지 생명이 있다고 확인된 유일한 행성이에요. 표면의 약 71%가 바다예요." },
+    { k: ["달"], t: "달", q: "full moon lunar reconnaissance orbiter", d: "지구에서 약 38만 km 떨어져 있어요. 늘 같은 면만 지구를 향해요. 1969년부터 1972년까지 12명이 걸어 다녔어요." },
+    { k: ["화성"], t: "화성", q: "mars hubble opposition", d: "녹슨 먼지 때문에 붉게 보여요. 태양계에서 가장 높은 화산(올림푸스 산, 에베레스트의 약 2.5배)이 있어요. 지금도 탐사차가 돌아다니고 있어요." },
+    { k: ["목성"], id: "GSFC_20171208_Archive_e000537", t: "목성", q: "jupiter hubble", d: "태양계에서 가장 큰 행성이에요. 지구 1,300개가 들어가요. 붉은 점(대적점)은 지구보다 큰 폭풍이 수백 년째 불고 있는 곳이에요." },
+    { k: ["토성"], t: "토성", q: "saturn cassini rings portrait", d: "고리는 얼음과 돌 조각 수십억 개로 되어 있어요. 폭은 지구-달 거리의 3분의 2만큼 넓지만, 두께는 대개 건물 몇 층 높이밖에 안 돼요. 물에 띄우면 뜰 만큼 가벼운 행성이에요." },
+    { k: ["천왕성"], t: "천왕성", q: "uranus voyager 2", d: "옆으로 누워서 굴러가듯 돌아요. 아주 오래전 큰 충돌로 넘어졌다고 생각해요." },
+    { k: ["해왕성"], t: "해왕성", q: "neptune voyager 2 full disk", d: "태양계에서 바람이 가장 센 곳이에요. 시속 2,000km가 넘는 바람이 불어요. 1989년 보이저 2호가 딱 한 번 가까이 가 봤어요." },
+    { k: ["명왕성"], id: "PIA19956", t: "명왕성", q: "pluto new horizons", d: "2015년 뉴 허라이즌스가 처음 가까이 찍었어요. 하트 모양 얼음 평원이 유명해요." },
+    { k: ["보이저 1호", "보이저 2호"], id: "PIA04927", t: "보이저 탐사선", d: "1977년에 떠나 지금은 태양계 밖 별 사이 공간을 날고 있어요. 지구의 소리와 사진을 담은 금 레코드를 싣고 있어요. 사람이 만든 것 중 가장 멀리 간 물체예요. (그림은 상상도)" },
+    { k: ["제임스 웹"], t: "제임스 웹 우주망원경", q: "james webb space telescope mirror", d: "2021년에 발사된 가장 큰 우주망원경이에요. 금을 입힌 거울 18조각이 테니스장만 한 차양 뒤에 숨어 차갑게 지내요. 적외선으로 가장 오래된 은하들을 봐요." },
+    { k: ["허블"], t: "허블 우주망원경", q: "hubble space telescope in orbit", d: "1990년부터 지구 위 약 520km에서 우주를 찍고 있어요. 우주의 나이를 재는 데 큰 역할을 했어요." },
+    { k: ["카이퍼 벨트"], t: "아로코스 (카이퍼 벨트 천체)", q: "arrokoth new horizons", d: "해왕성 바깥의 얼음 띠예요. 사진은 뉴 허라이즌스가 찍은 아로코스예요. 눈사람처럼 두 덩어리가 붙어 있어요." },
+    { k: ["B0531+21"], id: "PIA03606", t: "게 성운과 게 성운 펄사", d: "1054년에 별이 폭발한 흔적이에요. 그때 사람들이 낮에도 볼 수 있었다고 기록했어요. 한가운데 펄사가 1초에 약 30번 돌아요." },
+    { k: ["B0833-45"], t: "돛자리 펄사", q: "vela pulsar chandra", d: "약 1만 년 전 폭발한 별의 심장이에요. 1초에 약 11번 돌면서 불꽃 같은 물질을 뿜어요." },
+    { k: ["에타 카리나이"], t: "에타 카리나이", q: "eta carinae hubble homunculus", d: "태양보다 약 100배 무거운 별이에요. 1840년대에 크게 폭발하며 땅콩 모양 구름을 뿜었어요. 언젠가 초신성이 될 거예요." },
+    { k: ["플레이아데스"], id: "PIA09262", t: "플레이아데스 (좀생이별)", d: "맨눈으로도 보이는 별무리예요. 약 1억 살 된 젊은 별 수백 개가 함께 다녀요. 일본 자동차 '스바루' 로고가 이 별무리예요." },
+    { k: ["헬릭스"], id: "PIA15658", t: "헬릭스 성운", d: "태양 같은 별이 죽으며 겉옷을 벗어 던진 모습이에요. 약 50억 년 뒤 태양도 이렇게 돼요. 눈처럼 보여서 '신의 눈'이라고 불러요." },
+    { k: ["오리온 대성운"], id: "PIA01322", t: "오리온 대성운", d: "별이 태어나는 가장 가까운 큰 공장이에요. 겨울 밤 오리온자리 칼 부분에 맨눈으로도 희미하게 보여요." },
+    { k: ["말머리"], id: "GSFC_20171208_Archive_e001518", t: "말머리 성운", d: "뒤쪽 빛을 가린 짙은 먼지 구름이 말 머리 모양으로 보여요. 그림자 놀이와 비슷해요." },
+    { k: ["남쪽 고리"], id: "southern_ring_nebula", t: "남쪽 고리 성운", d: "2022년 웹 망원경의 첫 사진 중 하나예요. 죽어 가는 별 두 개가 가스 고리를 만들었어요." },
+    { k: ["창조의 기둥"], id: "GSFC_20171208_Archive_e000842", t: "창조의 기둥", d: "높이가 약 5광년인 가스 기둥이에요. 그 안에서 새 별들이 태어나고 있어요. 허블의 가장 유명한 사진이에요." },
+    { k: ["용골자리 성운"], id: "carina_nebula", t: "용골자리 성운 '우주 절벽'", d: "2022년 웹 망원경 첫 사진이에요. 산맥처럼 보이는 가스 벽 속에서 별 수백 개가 태어나고 있어요." },
+    { k: ["오메가 센타우리"], t: "오메가 센타우리", q: "omega centauri hubble", d: "별 약 1천만 개가 공처럼 모인 우리은하 최대 별무리예요. 다른 작은 은하의 심장이었을 거라고 생각해요." },
+    { k: ["궁수자리 A*"], t: "궁수자리 A* (은하 중심)", q: "sagittarius A* chandra galactic center", d: "우리은하 한가운데 있는 블랙홀이에요. 태양 약 400만 개 무게예요. 2022년에 처음으로 그 그림자를 찍었어요." },
+    { k: ["백조자리 X-1"], t: "백조자리 X-1", q: "cygnus x-1", d: "처음으로 블랙홀이라고 확인된 천체예요. 옆의 큰 별에서 가스를 빨아들이며 엑스선을 내요. (그림은 상상도일 수 있어요)" },
+    { k: ["대마젤란은하"], t: "대마젤란은하", q: "large magellanic cloud", d: "우리은하 주위를 도는 작은 은하예요. 남반구에서는 맨눈으로 구름처럼 보여요." },
+    { k: ["안드로메다은하"], id: "PIA04921", t: "안드로메다은하", d: "맨눈으로 볼 수 있는 가장 먼 천체예요. 약 250만 년 전에 출발한 빛을 보는 거예요. 약 45억 년 뒤 우리은하와 합쳐질 거예요." },
+    { k: ["삼각형자리은하"], t: "삼각형자리은하", q: "triangulum galaxy M33", d: "국부은하군에서 세 번째로 큰 은하예요. 아주 어두운 밤에는 맨눈으로 겨우 보여요." },
+    { k: ["⚫ M87*", "M87*"], t: "M87 은하", id: "PIA23122", d: "가운데 블랙홀은 태양 약 65억 개 무게예요. 2019년 사람이 처음으로 블랙홀의 그림자를 찍은 곳이에요. 사진은 블랙홀이 뿜는 제트를 담았어요." },
+    { k: ["JADES-GS-z14-0", "GN-z11"], id: "GSFC_20171208_Archive_e001651", t: "가장 먼 은하들이 있는 하늘", d: "사진은 허블 익스트림 딥 필드예요. 하늘의 아주 작은 조각(모래알 크기)을 오래 찍었더니 은하 수천 개가 나왔어요. 웹 망원경은 같은 곳에서 우주 나이 3억 살쯤의 은하를 찾았어요." },
+    { k: ["SMACS 0723"], t: "SMACS 0723 (웹 딥 필드)", q: "webb first deep field SMACS 0723", d: "웹 망원경의 첫 사진이에요. 앞쪽 은하단의 중력이 돋보기처럼 뒤쪽 은하들의 빛을 휘게 해서 크게 보여요." },
+    // ---- 더 늘린 볼거리 (검색어로 NASA 사진을 찾아요) ----
+    { k: ["알파 센타우리"], t: "알파 센타우리", q: "alpha centauri", d: "태양에서 가장 가까운 별 무리예요. 별 세 개가 함께 돌아요. 빛으로도 4년 넘게 걸려요." },
+    { k: ["시리우스"], t: "시리우스", q: "sirius A and B hubble", d: "밤하늘에서 가장 밝은 별이에요. 옆에 지구만 한 작은 짝꿍 별(백색 왜성)이 붙어 있어요." },
+    { k: ["베가"], t: "베가 (직녀성)", q: "vega spitzer", d: "견우와 직녀 이야기의 직녀별이에요. 주위에 먼지 원반이 있어서 행성이 생기고 있을지도 몰라요." },
+    { k: ["북극성"], t: "북극성", q: "polaris hubble", d: "거의 움직이지 않아 옛날부터 길잡이 별이었어요. 사실은 별 세 개가 모인 거예요." },
+    { k: ["베텔게우스"], t: "베텔게우스", q: "betelgeuse", d: "오리온자리 어깨의 붉은 거성이에요. 태양 자리에 놓으면 목성 궤도까지 닿을 만큼 커요. 언젠가 초신성으로 터질 거예요." },
+    { k: ["리겔"], t: "리겔", q: "rigel orion", d: "오리온자리 발의 푸른 별이에요. 태양보다 수만 배 밝아요." },
+    { k: ["오르트 구름"], t: "오르트 구름", q: "oort cloud", d: "태양계를 아주 멀리서 감싸고 있다고 생각하는 얼음 덩어리 구름이에요. 긴 꼬리 혜성들이 여기서 와요. 아직 직접 본 적은 없어요." },
+    { k: ["프록시마 b"], t: "프록시마 b", q: "proxima b", d: "태양에서 가장 가까운 외계행성이에요. 별 가까이 돌아서 1년이 11일이에요. (그림은 상상도)" },
+    { k: ["트라피스트-1"], t: "트라피스트-1", q: "TRAPPIST-1 planets", d: "작고 붉은 별 둘레를 지구만 한 행성 7개가 돌아요. 그중 3개는 물이 있을 수도 있는 거리에 있어요. (그림은 상상도)" },
+    { k: ["페가수스자리 51 b"], t: "페가수스자리 51 b", q: "51 pegasi b", d: "1995년에 처음 찾은, 태양 같은 별의 외계행성이에요. 이 발견으로 노벨상을 받았어요. 목성만 한데 4일에 한 바퀴 돌 만큼 별에 붙어 있어요." },
+    { k: ["TOI-700 d"], t: "TOI-700 d", q: "TOI-700 d", d: "테스 위성이 찾은 지구 크기 행성이에요. 물이 액체로 있을 수 있는 거리를 돌아요. (그림은 상상도)" },
+    { k: ["K2-18 b"], t: "K2-18 b", q: "K2-18 b", d: "웹 망원경이 대기에서 메테인과 이산화탄소를 찾았어요. 바다로 덮여 있을지도 몰라요." },
+    { k: ["HD 209458 b"], t: "HD 209458 b", q: "HD 209458b", d: "처음으로 대기를 확인한 외계행성이에요. 별에 너무 가까워 대기가 혜성 꼬리처럼 날아가고 있어요." },
+    { k: ["케플러-186 f"], t: "케플러-186 f", q: "kepler-186f", d: "처음 찾은, 생명 가능 지역의 지구 크기 행성이에요. (그림은 상상도)" },
+    { k: ["WASP-39 b"], t: "WASP-39 b", q: "WASP-39 b webb", d: "웹 망원경이 외계행성 대기에서 처음으로 이산화탄소를 또렷하게 찾았어요." },
+    { k: ["케플러-452 b"], t: "케플러-452 b", q: "kepler-452b", d: "태양 같은 별을 385일에 한 바퀴 도는 행성이라 '지구의 사촌'이라고 불러요. (그림은 상상도)" },
+    { k: ["큰개자리 VY"], t: "큰개자리 VY", q: "VY canis majoris hubble", d: "알려진 가장 큰 별 중 하나예요. 태양보다 지름이 1,400배쯤 커요. 겉을 계속 뿜어내고 있어요." },
+    { k: ["태비의 별"], t: "태비의 별", q: "tabby's star", d: "밝기가 이상하게 들쭉날쭉해서 한때 '외계인 구조물?' 이야기까지 나왔어요. 지금은 먼지 때문이라고 생각해요." },
+    { k: ["SGR 1806-20"], t: "SGR 1806-20 (마그네타)", q: "magnetar", d: "자석 힘이 가장 센 별이에요. 2004년 한 번의 폭발이 지구 대기까지 흔들었어요." },
+    { k: ["WR 104"], t: "WR 104 (바람개비 별)", q: "WR 104", d: "별 두 개가 서로 돌며 먼지를 뿜어 바람개비 모양을 그려요." },
+    { k: ["안타레스"], t: "안타레스", q: "antares", d: "전갈자리 심장의 붉은 초거성이에요. 이름은 '화성의 경쟁자'라는 뜻이에요." },
+    { k: ["V404 백조자리"], t: "V404 백조자리", q: "V404 cygni", d: "별을 조금씩 삼키는 블랙홀이에요. 2015년에 크게 깨어나 엑스선을 뿜었어요." },
+    { k: ["소마젤란은하"], t: "소마젤란은하", q: "small magellanic cloud", d: "대마젤란은하의 작은 짝꿍이에요. 남반구 하늘에 작은 구름처럼 보여요." },
+    { k: ["M32"], t: "M32", q: "M32 galaxy", d: "안드로메다 바로 옆의 작은 은하예요. 안드로메다가 겉의 별들을 뜯어 갔다고 생각해요." },
+    { k: ["NGC 6822"], t: "NGC 6822 (바너드 은하)", q: "NGC 6822", d: "모양이 불규칙한 작은 이웃 은하예요. 별이 많이 태어나고 있어요." },
+    { k: ["IC 1613"], t: "IC 1613", q: "IC 1613", d: "조용하고 어두운 작은 이웃 은하예요. 별까지 거리를 재는 기준으로 자주 써요." },
+    { k: ["WLM"], t: "WLM 은하", q: "WLM galaxy webb", d: "국부은하군 끝자락의 외톨이 작은 은하예요. 웹 망원경이 아주 선명하게 찍었어요." },
+    { k: ["처녀자리 은하단"], t: "처녀자리 은하단", q: "virgo cluster galaxies", d: "가장 가까운 큰 은하단이에요. 은하 1,000개가 넘게 모여 있어요. M87이 한가운데 있어요." },
+    { k: ["머리털자리 은하단"], t: "머리털자리 은하단", q: "coma cluster", d: "은하 수천 개가 모인 거대한 은하단이에요. 여기서 처음으로 '암흑 물질'이 있다는 단서를 찾았어요." },
+    { k: ["페르세우스 은하단"], t: "페르세우스 은하단", q: "perseus cluster chandra", d: "엑스선으로 보면 뜨거운 가스가 가득해요. 가운데 블랙홀이 내는 '소리'를 처음 들은 곳이에요." },
+    { k: ["센타우루스 은하단"], t: "센타우루스 은하단", q: "centaurus cluster chandra", d: "남쪽 하늘의 큰 은하단이에요. 뜨거운 가스 속에 블랙홀이 만든 거품이 있어요." },
+    { k: ["헤라클레스 은하단"], t: "헤라클레스 은하단", q: "hercules galaxy cluster", d: "은하들이 서로 부딪치며 모여 있는 젊은 은하단이에요." },
+    { k: ["섀플리 초은하단"], t: "섀플리 초은하단", q: "shapley supercluster", d: "가까운 우주에서 가장 큰 은하 덩어리예요. 우리은하도 이쪽으로 끌려가고 있어요." },
+    { k: ["거대 끌개"], t: "거대 끌개", q: "great attractor", d: "은하수 뒤에 가려 잘 안 보이지만, 주변 은하들을 끌어당기는 무거운 곳이에요." },
+    { k: ["뉴 허라이즌스"], t: "뉴 허라이즌스", q: "new horizons spacecraft", d: "2015년 명왕성을, 2019년 아로코스를 처음 가까이 찍은 탐사선이에요." },
+    { k: ["파이어니어 10호", "파이어니어 11호"], t: "파이어니어 탐사선", q: "pioneer 10 spacecraft", d: "처음으로 목성과 토성을 지나간 탐사선이에요. 사람 그림이 새겨진 금속판을 싣고 있어요." },
+    { k: ["낸시 그레이스 로먼"], t: "로먼 우주망원경", q: "nancy grace roman space telescope", d: "허블보다 100배 넓은 하늘을 한 번에 찍는 망원경이에요. 암흑 에너지와 외계행성을 찾아요." },
+    { k: ["유클리드"], t: "유클리드 우주망원경", q: "euclid space telescope", d: "유럽이 만든 망원경이에요. 우주의 3분의 1을 지도로 만들어 암흑 물질을 찾아요." },
+    { k: ["태양권 끝"], t: "태양권 끝", q: "heliosphere voyager", d: "태양에서 부는 바람이 멈추는 경계예요. 보이저 1호가 2012년, 2호가 2018년에 넘었어요." },
+    { k: ["우주 배경 복사"], t: "우주 배경 복사 (WMAP)", q: "WMAP cosmic microwave background full sky", d: "우주가 38만 살 때 나온 빛이에요. 온도 차이가 10만분의 1 정도밖에 안 되는 얼룩이 나중에 은하가 되는 씨앗이었어요." }
+  ];
+  for (const P of PHOTOS) if (!P.q) P.q = P.t.replace(/\(.*?\)/g, "").trim();
+  const plain = t => t.replace(/^[^가-힣A-Za-z0-9]+/, "");
+  const photoFor = o => { if (o._ph !== undefined) return o._ph; const t = plain(o.full || o.el.textContent); o._ph = PHOTOS.find(P => P.k.some(k => t === plain(k) || t.startsWith(plain(k) + " ") || t.startsWith(plain(k) + "(") || (plain(k).length > 3 && t.startsWith(plain(k))))) || null; return o._ph; };
+  // ===== 사진이 없는 이름표도 누르면 설명이 나와요 =====
+  const DESC = [
+    { k: ["바너드별"], t: "바너드별", d: "두 번째로 가까운 별 무리예요. 하늘에서 가장 빠르게 자리를 옮겨 가는 별이에요. 작고 어두운 붉은 별이라 맨눈으로는 안 보여요." },
+    { k: ["울프 359"], t: "울프 359", d: "아주 작고 어두운 붉은 별이에요. 가까이 있지만 맨눈으로는 보이지 않아요." },
+    { k: ["프로키온"], t: "프로키온", d: "작은개자리의 밝은 별이에요. 시리우스처럼 지구만 한 작은 짝꿍 별(백색 왜성)이 붙어 있어요. 겨울철 대삼각형의 한 별이에요." },
+    { k: ["알타이르"], t: "알타이르 (견우성)", d: "견우와 직녀 이야기의 견우별이에요. 아주 빨리 돌아서 적도 쪽이 불룩한 별이에요. 여름철 대삼각형의 한 별이에요." },
+    { k: ["아크투루스"], t: "아크투루스", d: "봄 하늘에서 가장 밝은 주황색 별이에요. 나이 든 큰 별이에요." },
+    { k: ["데네브"], t: "데네브", d: "백조자리 꼬리의 아주 밝은 초거성이에요. 2,600광년이나 떨어져 있는데도 밝게 보이니, 실제로는 태양보다 수만 배 밝아요. 여름철 대삼각형의 한 별이에요." },
+    { k: ["방패자리 UY"], t: "방패자리 UY", d: "한때 가장 큰 별로 꼽혔던 붉은 초거성이에요. 태양보다 지름이 수백 배에서 천 배쯤 큰 것으로 추정해요." },
+    { k: ["가이아 BH1"], t: "가이아 BH1", d: "2022년 가이아 위성이 찾은, 지구에서 가장 가까운 블랙홀 중 하나예요. 태양 비슷한 별이 그 주위를 돌아서 찾았어요. 블랙홀 자체는 빛을 내지 않아요." },
+    { k: ["가이아 BH3"], t: "가이아 BH3", d: "2024년 가이아 위성이 찾은 블랙홀이에요. 태양의 약 33배 무게로, 우리은하에서 별이 죽어서 생긴 블랙홀 중 가장 무거운 편이에요." },
+    { k: ["라니아케아"], t: "라니아케아 초은하단", d: "우리은하가 속한 거대한 은하 무리예요. 하와이 말로 '헤아릴 수 없는 하늘'이라는 뜻이에요. 은하 약 10만 개가 들어 있어요. 경계는 은하들이 움직이는 방향을 보고 정했어요." },
+    { k: ["오리온 팔"], t: "오리온 팔", d: "태양계가 있는 우리은하의 작은 나선팔이에요. 큰 나선팔 사이에 걸친 다리 같은 부분이에요." },
+    { k: ["우리은하 (여기)"], t: "우리은하", d: "우리가 사는 은하예요. 별이 1,000억~4,000억 개쯤 있고, 지름이 약 10만 광년이에요. 밤하늘의 은하수가 바로 우리은하를 안에서 본 모습이에요." },
+    { k: ["태양계 (여기)"], t: "우리 태양계의 자리", d: "태양계는 은하 중심에서 약 2만 6천 광년 떨어진 곳에 있어요. 은하를 한 바퀴 도는 데 약 2억 3천만 년이 걸려요." },
+    { k: ["L2"], t: "L2 (라그랑주 점 2)", d: "태양과 지구가 끌어당기는 힘이 균형을 이루는 곳이에요. 지구와 함께 태양을 돌아서, 망원경이 태양·지구·달을 늘 한쪽에 두고 차갑게 지낼 수 있어요." },
+    { k: ["오리온자리"], t: "오리온자리", d: "겨울 밤하늘의 대표 별자리예요. 가운데 나란히 선 별 세 개(삼태성)가 허리띠예요. 지구에서는 한 그림처럼 보이지만, 별들은 250광년부터 2,000광년까지 거리가 제각각이에요. 멀리서 돌려 보면 모양이 흩어지는 걸 볼 수 있어요." },
+    { k: ["북두칠성"], t: "북두칠성 (큰곰자리)", d: "국자 모양 별 일곱 개예요. 국자 끝 두 별을 이어 다섯 배 늘리면 북극성이 나와요. 이 별들 대부분은 함께 움직이는 한 무리예요." },
+    { k: ["카시오페이아자리"], t: "카시오페이아자리", d: "W 모양 별자리예요. 북두칠성 반대편에 있어서, 북두칠성이 안 보일 때 북극성을 찾는 길잡이가 돼요." },
+    { k: ["백조자리"], t: "백조자리 (북십자성)", d: "여름 은하수 위를 나는 백조 모양이에요. 꼬리의 밝은 별이 데네브예요. 십자 모양이라 북십자성이라고도 불러요." },
+    { k: ["여름철 대삼각형"], t: "여름철 대삼각형", d: "베가(직녀), 알타이르(견우), 데네브를 이은 큰 삼각형이에요. 여름 밤 머리 위에서 가장 먼저 찾을 수 있어요. 베가는 25광년, 데네브는 2,600광년이라 거리 차이가 100배나 돼요." },
+    { k: ["전갈자리"], t: "전갈자리", d: "여름 남쪽 하늘의 S자 모양 별자리예요. 심장 자리의 붉은 별이 안타레스예요. 꼬리 끝 독침도 또렷하게 보여요." },
+    { k: ["남십자자리"], t: "남십자자리", d: "가장 작은 별자리지만 남반구에서는 남쪽을 알려 주는 길잡이예요. 호주와 뉴질랜드 국기에도 있어요. 한국에서는 제주도 남쪽 끝에서 겨우 보여요." },
+    { k: ["사자자리"], t: "사자자리", d: "봄 하늘의 별자리예요. 머리 쪽이 물음표를 뒤집은 낫 모양이고, 가슴의 밝은 별이 레굴루스예요." }
+  ];
+  const descFor = o => {
+    if (o._ds !== undefined) return o._ds;
+    const t = plain(o.full || o.el.textContent);
+    let P = DESC.find(P => P.k.some(k => t === k || t.startsWith(k + " ") || t.startsWith(k + "(") || (k.length > 3 && t.startsWith(k))));
+    if (!P) {
+      const name = plain(o.el.textContent), cls = o.el.classList;
+      const paren = ((o.full || "").split(" · ")[0].match(/\(([^()]*)\)\s*$/) || [])[1];
+      if (cls.contains("pulsar") && /^B\d/.test(name)) {
+        const per = ((o.full || "").split(" · ")[1] || "").replace("마다 한 번", "");
+        P = { t: "펄사 " + name, d: `빠르게 도는 아주 작고 무거운 별(중성자별)이에요. 크기는 도시 하나(지름 약 20km)만 한데 태양보다 무거워요. 등대처럼 빛을 쏘아서 ${per || "일정한 간격"}마다 한 번 깜빡여요. 보이저 골든 레코드의 펄사 지도에 그려진 14개 중 하나예요.` };
+      } else if (cls.contains("model")) P = { t: name, d: "관측을 바탕으로 그린 모형이에요. 실제 모습과 다를 수 있어요." };
+      else P = { t: name, d: paren || "" };
+    }
+    P.np = true; o._ds = P; return P;
+  };
+  const distText = o => {
+    if (o.extra) return o.extra;
+    let ly = null;
+    if (o.layer === "stars") ly = o.pos.length();
+    else if (o.layer === "galaxy") ly = o.pos.clone().sub(gal(-R_SUN, 0, 60)).length();
+    else if (o.layer === "local") ly = o.pos.clone().add(GAL_SUN).length();
+    else if (o.layer === "cosmos") ly = o.pos.length() * 1e6;
+    if (!ly || ly < 0.5 || o.el.classList.contains("model") || o.el.classList.contains("con") || o.el.classList.contains("here")) return "";
+    const f = n => n.toLocaleString("ko-KR", { maximumFractionDigits: n < 10 ? 1 : 0 });
+    return ly < 1e4 ? `태양에서 약 ${f(ly)}광년` : ly < 1e8 ? `태양에서 약 ${f(ly / 1e4)}만 광년` : `태양에서 약 ${f(ly / 1e8)}억 광년 (지금 거리)`;
+  };
+  function setPhoto(img, P, onFail, small) {
+    const ck = small ? "okS" : "ok";
+    const tries = []; if (P.id) for (const s of (small ? ["small", "thumb", "medium"] : ["medium", "small", "thumb"])) tries.push(`https://images-assets.nasa.gov/image/${P.id}/${P.id}~${s}.jpg`);
+    let i = 0, searched = false;
+    const next = async () => {
+      if (i < tries.length) { img.src = tries[i++]; return; }
+      if (P.q && !searched) {
+        searched = true;
+        try {
+          const j = await (await fetch("https://images-api.nasa.gov/search?media_type=image&q=" + encodeURIComponent(P.q))).json();
+          const it = j.collection.items.find(x => x.links && x.links[0] && x.links[0].href);
+          if (it) { P.id = it.data[0].nasa_id; for (const s of (small ? ["small", "thumb", "medium"] : ["medium", "small", "thumb"])) tries.push(`https://images-assets.nasa.gov/image/${P.id}/${P.id}~${s}.jpg`); tries.push(it.links[0].href); next(); return; }
+        } catch (e) {}
+      }
+      onFail && onFail();
+    };
+    img.onerror = next; img.onload = () => { P[ck] = img.src; };
+    if (P[ck]) img.src = P[ck]; else next();
+  }
+  // 큰 카드
+  // 카드는 누른 천체 바로 옆에 떠서, 천체가 움직이면 따라가요
+  window.__placeCard = () => {
+    const c = $("cosCard"), o = c._o;
+    if (!c.classList.contains("on") || !o || !o.vis) return;
+    const W = innerWidth, H = innerHeight, w = c.offsetWidth, h = c.offsetHeight;
+    let x = o.sx + 28; if (x + w > W - 12) x = o.sx - w - 20; x = Math.max(12, Math.min(W - w - 12, x));
+    let y = o.sy - h / 2; y = Math.max(56, Math.min(H - h - 12, y));
+    c.style.left = x + "px"; c.style.top = y + "px"; c.style.right = "auto"; c.style.bottom = "auto";
+  };
+  // ---- 사진 앨범: 같은 천체 사진을 NASA에서 최대 10장 받아 옆으로 넘겨 봐요 ----
+  const assetUrl = (id, sz) => `https://images-assets.nasa.gov/image/${id}/${id}~${sz}.jpg`;
+  async function loadAlbum(P) {
+    if (P.album) return P.album;
+    const list = [];
+    if (P.id) list.push({ id: P.id, title: P.t });
+    try {
+      const j = await (await fetch("https://images-api.nasa.gov/search?media_type=image&q=" + encodeURIComponent(P.q))).json();
+      for (const it of j.collection.items) {
+        const d = it.data && it.data[0]; if (!d || !it.links || !it.links[0]) continue;
+        if (list.some(x => x.id === d.nasa_id)) continue;
+        list.push({ id: d.nasa_id, title: d.title || "", thumb: it.links[0].href });
+        if (list.length >= 10) break;
+      }
+    } catch (e) {}
+    P.album = list; return list;
+  }
+  function openCard(P, o) {
+    const c = $("cosCard"); c.innerHTML = ""; c._o = o || null;
+    c.style.left = c.style.top = c.style.right = c.style.bottom = "";
+    if (!P) return;
+    const wrap = document.createElement("div"); wrap.className = "alb";
+    const img = document.createElement("img"); const fb = document.createElement("div"); fb.className = "nophoto"; fb.textContent = "사진을 불러오는 중…";
+    img.style.display = "none"; img.addEventListener("load", () => { img.style.display = "block"; fb.remove(); });
+    const prev = document.createElement("button"); prev.className = "nav l"; prev.textContent = "‹";
+    const next = document.createElement("button"); next.className = "nav r"; next.textContent = "›";
+    const cnt = document.createElement("div"); cnt.className = "cnt";
+    prev.style.display = next.style.display = cnt.style.display = "none";
+    wrap.append(img, prev, next, cnt);
+    if (!P.np) c.append(wrap, fb);
+    const cap = document.createElement("div"); cap.className = "cap";
+    const cr = document.createElement("div"); cr.className = "cr"; cr.textContent = "사진: NASA 이미지·영상 라이브러리" + (P.id ? " · " + P.id : "");
+    let album = null, idx = 0;
+    const show = i => {
+      if (!album || !album.length) return;
+      idx = (i + album.length) % album.length; const a = album[idx];
+      img.onerror = () => { if (a.thumb && img.src !== a.thumb) img.src = a.thumb; };
+      img.src = assetUrl(a.id, "medium");
+      cnt.textContent = `${idx + 1} / ${album.length}`;
+      cap.textContent = idx === 0 ? "" : a.title;
+      cr.textContent = "사진: NASA 이미지·영상 라이브러리 · " + a.id;
+    };
+    prev.onclick = ev => { ev.stopPropagation(); show(idx - 1); };
+    next.onclick = ev => { ev.stopPropagation(); show(idx + 1); };
+    // 손가락으로 옆으로 밀어서 넘기기
+    let sx = null;
+    wrap.addEventListener("pointerdown", e => { sx = e.clientX; });
+    wrap.addEventListener("pointerup", e => { if (sx === null) return; const dx = e.clientX - sx; sx = null; if (Math.abs(dx) > 40) show(idx + (dx < 0 ? 1 : -1)); });
+    c._key = e => { if (!c.classList.contains("on") || !album) return; if (e.key === "ArrowRight") show(idx + 1); if (e.key === "ArrowLeft") show(idx - 1); };
+    if (!P.np) {
+      setPhoto(img, P, () => { fb.textContent = "이 화면에서는 사진을 불러올 수 없어요 (인터넷이 되는 앱이나 Chrome에서 보여요)"; });
+      loadAlbum(P).then(list => {
+        if (c._o !== (o || null) || !c.classList.contains("on")) return;
+        album = list.length ? list : null;
+        if (album && album.length > 1) { prev.style.display = next.style.display = cnt.style.display = ""; cnt.textContent = `1 / ${album.length}`; }
+      });
+    }
+    const h = document.createElement("h3"); h.textContent = P.t; const p = document.createElement("p"); p.textContent = P.d;
+    const dt = o ? distText(o) : ""; if (dt) { const dd = document.createElement("div"); dd.className = "cr"; dd.style.color = "#b9c6e0"; dd.textContent = "📏 " + dt; c._dist = dd; } else c._dist = null;
+    const bx = document.createElement("div"); bx.className = "bx";
+    const go = document.createElement("button"); go.textContent = "가까이 보기"; go.onclick = () => { if (o) { focus = o; targetLogD = Math.max(focusMin(), logD - 0.8); } c.classList.remove("on"); };
+    const x = document.createElement("button"); x.textContent = "닫기"; x.onclick = () => c.classList.remove("on");
+    bx.append(go, x); if (!P.np) c.append(cap); c.append(h, p); if (c._dist) c.append(c._dist); if (!P.np) c.append(cr); c.append(bx); c.classList.add("on");
+    img.addEventListener("load", () => window.__placeCard());
+    window.__placeCard();
+  }
+  addEventListener("keydown", e => { const c = $("cosCard"); if (c && c._key) c._key(e); });
+  // 이름표 옆 작은 사진: 화면에 보이는 볼거리 중 가운데에 가까운 6개까지
+  let photoOn = getOpt("cosPhoto");
+  const thumbed = new Set();
+  function clearThumbs() { for (const o of thumbed) if (o._th) o._th.style.display = "none"; thumbed.clear(); }
+  function applyPhoto() { $("cPhoto").classList.toggle("on", photoOn); setOpt("cosPhoto", photoOn); if (!photoOn) clearThumbs(); }
+  $("cPhoto").onclick = () => { photoOn = !photoOn; applyPhoto(); };
+  applyPhoto();
+  setInterval(() => {
+    if (!photoOn || !$("cosmos").classList.contains("on")) return;
+    const W = innerWidth, H = innerHeight, seen = new Set(), list = [];
+    for (const o of labels) {
+      if (!o.vis) continue; const P = photoFor(o); if (!P || seen.has(P)) continue; seen.add(P);
+      list.push({ o, P, d: Math.hypot(o.sx - W / 2, o.sy - H / 2) });
+    }
+    list.sort((a, b) => a.d - b.d);
+    const want = new Set(list.slice(0, 12).map(x => x.o));
+    for (const o of thumbed) if (!want.has(o) && o._th) o._th.style.display = "none";
+    thumbed.clear();
+    for (const { o, P } of list.slice(0, 12)) {
+      if (!o._th) {
+        const img = document.createElement("img"); img.className = "th"; img.alt = "";
+        img.style.display = "none"; img.addEventListener("load", () => { if (thumbed.has(o)) img.style.display = ""; img._ok = true; });
+        img.addEventListener("click", ev => { ev.stopPropagation(); openCard(P, o); });
+        o.el.prepend(img); o._th = img; setPhoto(img, P, () => { img.remove(); o._th = null; }, true);
+      } else if (o._th._ok) o._th.style.display = "";
+      thumbed.add(o);
+    }
+  }, 500);
+  window.__infoAt = o => { const P = photoFor(o) || descFor(o); if (P && P.d) openCard(P, o); else toast(o.el.textContent.split(" · ")[0] + "을(를) 중심으로 봐요", 1800); };
+  window.__openPhotoAt = (x, y) => {
+    let best = null, bd = 34; for (const o of labels) if (o.vis && photoFor(o)) { const d = Math.hypot(o.sx - x, o.sy - y); if (d < bd) { bd = d; best = o; } }
+    if (best) openCard(photoFor(best), best); return !!best;
+  };
+  $("cReal").onclick = () => {
+    realScale = !realScale; applyReal();
+    toast(realScale ? "실제 크기: 행성이 너무 작아 거의 안 보여요. 행성 이름을 누르고 확대해 보세요" : "잘 보이게: 행성을 점으로 크게 보여 줘요", 4000);
+  };
+  applyReal();
+  document.querySelectorAll("#cosTop [data-lv]").forEach(b => b.onclick = () => { focus = b.dataset.focus === "earth" ? earthLab() : null; targetLogD = +b.dataset.lv; });
+  const GSP = [-10, -1, 0, 1, 10];   // 1초에 백만 년
+  let gi = 2;
+  $("cgBack").onclick = () => { gi = Math.max(0, gi - 1); gSpeed = GSP[gi]; };
+  $("cgFwd").onclick = () => { gi = Math.min(GSP.length - 1, gi + 1); gSpeed = GSP[gi]; };
+  $("cgNow").onclick = () => { gi = 2; gSpeed = 0; gT = 0; viewer.clock.currentTime = Cesium.JulianDate.now(); };
+
+  function enter(lv) {
+    closeMenu();
+    if (riding) leaveRide();
+    on = true; $("cosmos").classList.add("on");
+    viewer.useDefaultRenderLoop = false;
+    if (typeof lv === "number") { logD = lv; targetLogD = null; } else { logD = -2.2; targetLogD = -3.3; }
+    toast("두 손가락으로 확대·축소, 한 손가락으로 돌려요. 이름을 누르면 그곳을 중심으로 봐요", 4500);
+    requestAnimationFrame(frame);
+  }
+  function leave() { on = false; $("cosmos").classList.remove("on"); viewer.useDefaultRenderLoop = true; arriveEarth(); }
+  $("bCosmos").onclick = () => enter();
+  // 키보드: +/- 확대·축소, 화살표 돌리기
+  addEventListener("keydown", e => {
+    if (!on) return;
+    if (e.key === "+" || e.key === "=") { targetLogD = null; logD = Math.max(MIN_LOG, logD - 0.15); }
+    if (e.key === "-" || e.key === "_") { targetLogD = null; logD = Math.min(11.3, logD + 0.15); }
+    if (e.key === "ArrowLeft") yaw += 0.05; if (e.key === "ArrowRight") yaw -= 0.05;
+    if (e.key === "ArrowUp") pitch = Math.min(1.55, pitch + 0.05); if (e.key === "ArrowDown") pitch = Math.max(-1.55, pitch - 0.05);
+  });
+  // 앱을 켜면 우주 전체(약 30억 광년 폭)부터 보여 줘요
+  enter(11.0);
+  if ($("cBack")) $("cBack").onclick = leave;
+})();
+</script>
+
+
+<div id="solT"><button id="sB">⏪</button><button id="sF">⏩</button><span id="solLab"></span></div>
+<script>
+{
+  const SP = [[-31557600, "1초에 1년 ←"], [-2592000, "1초에 30일 ←"], [1, "실제 시간"], [2592000, "1초에 30일 →"], [31557600, "1초에 1년 →"]];
+  const show = () => { const d = new Date((viewer.clock.jd - 2440587.5) * 86400000); $("solLab").textContent = `태양계 시간 ${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()} · ${SP[si][1]}`; };
+  $("sB").onclick = () => { si = Math.max(0, si - 1); viewer.clock.mult = SP[si][0]; };
+  $("sF").onclick = () => { si = Math.min(SP.length - 1, si + 1); viewer.clock.mult = SP[si][0]; };
+  setInterval(show, 250);
+}
+</script>
+
+<style>
+  #intro{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,rgba(40,30,80,.55),rgba(0,0,0,.92));color:#e8ecf6;touch-action:pan-y}
+  #intro.off{display:none}
+  #intro .box{max-width:min(520px,88vw);max-height:88vh;overflow:auto;padding:22px 24px;background:rgba(12,14,20,.9);border:1px solid rgba(255,255,255,.14);border-radius:18px;line-height:1.6;font-size:14px}
+  #intro h1{margin:0 0 4px;font-size:24px;color:#fff}
+  #intro .sub{color:#b9a8ff;margin-bottom:12px}
+  #intro ul{padding-left:18px;margin:8px 0 14px}
+  #intro li{margin:3px 0}
+  #intro .go{display:block;width:100%;margin-top:6px;padding:11px;border:0;border-radius:12px;background:#7f77dd;color:#fff;font-size:16px;font-weight:700;cursor:pointer}
+  #intro .by{margin-top:12px;font-size:11.5px;color:#8c97ad;text-align:center}
+  #helpB{position:fixed;right:max(12px,env(safe-area-inset-right));top:10px;z-index:12;width:34px;height:34px;border-radius:17px;background:rgba(20,22,28,.7);color:#fff;border:1px solid rgba(255,255,255,.18);font-size:16px;font-weight:700;cursor:pointer}
+</style>
+<button id="helpB" title="도움말">?</button>
+<div id="intro"><div class="box">
+  <h1>🌌 우주 지도</h1>
+  <div class="sub">방금 본 우주를 이제 직접 둘러보세요</div>
+  점 하나하나가 실제로 관측된 은하예요. 우리은하, 가까운 별, 태양계까지 실제 위치와 거리로 이어져 있어요.
+  <ul>
+    <li><b>돌리기</b>: 한 손가락 또는 마우스로 끌기</li>
+    <li><b>확대·축소</b>: 두 손가락 벌리기·오므리기, 마우스 휠, 키보드 + −</li>
+    <li><b>이름 누르기</b>: 그 천체를 중심으로 확대해요</li>
+    <li><b>작은 사진 누르기</b>: NASA 관측 사진과 설명이 나와요</li>
+    <li><b>위쪽 버튼</b>: 태양계, 우리은하 같은 단계로 바로 가요</li>
+    <li><b>⏪ ⏩</b>: 은하 시간과 태양계 시간을 앞뒤로 돌려요</li>
+  </ul>
+  <button class="go" id="introGo">둘러보기 🚀</button>
+  <div class="by">자료 출처는 화면 위 "ⓘ 출처"에서 볼 수 있어요<br>Created by Shin Hyeoncheol</div>
+</div></div>
+<script>
+{
+  const hide = () => { $("intro").classList.add("off"); try { localStorage.setItem("introSeen", "1"); } catch (e) {} };
+  $("introGo").onclick = hide;
+  $("helpB").onclick = () => $("intro").classList.remove("off");
+  // 들어오면 바로 양자 요동부터. 처음 온 사람에게는 빅뱅이 끝난 뒤 사용법을 보여 줘요
+  let seen = false; try { seen = localStorage.getItem("introSeen") === "1"; } catch (e) {}
+  $("intro").classList.add("off");
+  addEventListener("bbdone", () => { if (!seen) { seen = true; $("intro").classList.remove("off"); } }, { once: true });
+  window.__bbStart && window.__bbStart();
+}
+</script>
+</body>
+</html>
