@@ -1151,10 +1151,13 @@ let si = 2;
     const old = hudSp.material.map; hudSp.material.map = new THREE.CanvasTexture(hudCv); hudSp.material.needsUpdate = true; if (old) old.dispose();
     const k = 0.05 / 70; hudSp.scale.set(w * k, hh * k, 1); hudSp.visible = true; hudT = performance.now() + (lines.length > 1 ? 4500 : 1800);
   }
-  const VR_HELP = "트리거: 가리키는 쪽으로 날기 · 왼쪽 스틱: 확대 · 오른쪽 스틱: 돌리기\nA 이름 · B 보조선 · X 궤도 · Y 별자리 · 그립: 시간 ⏪⏩ (둘 다: 지금)";
+  const VR_HELP = "트리거: 가리키는 쪽으로 날기 · 왼쪽 스틱: 확대 · 오른쪽 스틱: 돌리기\n스틱 누르기: 왼쪽 🏠 태양계 · 오른쪽 다음 곳 · 그립: 시간 ⏪⏩";
   const onOff = id => $(id).classList.contains("on") ? "켬" : "끔";
   // 컨트롤러: 스틱은 돌리기·확대, 버튼은 옵션 (A/B 오른손, X/Y 왼손)
   const vrPrev = new Map();
+  const VR_STOPS = [["🏠 태양계", -3.3], ["⭐ 가까운 별", 1.3], ["🌀 우리은하", 5.1], ["🕸 우주 거대구조", 9.3], ["🌌 관측 가능한 우주", 11.1]];
+  let vrStop = 0;
+  function vrGo(i) { vrStop = i; focus = null; flyOff.set(0, 0, 0); targetLogD = VR_STOPS[i][1]; vrToast(VR_STOPS[i][0] + "(으)로 이동"); }
   let vrDbg = 0;   // 오른손 트리거로 바꾸는 진단 단계: 0 보통 · 1 글자판 끔 · 2 선·구 끔 · 3 모든 그림 끔
   const DBG = ["진단 0: 보통", "진단 1: 글자판 끔", "진단 2: 글자판·선·구 끔", "진단 3: 모든 그림 끔"];
   function vrInput() {
@@ -1166,7 +1169,11 @@ let si = 2;
       const right = src.handedness !== "left";
       if (pressed(4)) { if (right) { $("cName").click(); vrToast("이름 " + onOff("cName")); } else { $("cOrbit").click(); vrToast("궤도 " + onOff("cOrbit")); } }
       if (pressed(5)) { if (right) { $("cLine").click(); vrToast("보조선 " + onOff("cLine")); } else { $("cCon").click(); vrToast("별자리 " + onOff("cCon")); } }
-      if (pressed(3)) { if (right) { focus = null; flyOff.set(0, 0, 0); targetLogD = 11.0; vrToast("처음 자리 · 우주 전체로"); } else { $("cCmb").click(); vrToast("우주 배경 복사 " + onOff("cCmb")); } }
+      // 스틱 누르기로 바로 이동: 왼쪽 = 집(태양계), 오른쪽 = 누를 때마다 다음 곳으로
+      if (pressed(3)) {
+        if (!right) vrGo(0);
+        else vrGo((vrStop + 1) % VR_STOPS.length);
+      }
 
       // 시간: 그립(가운데손가락) 오른손 = 빨리 앞으로, 왼손 = 뒤로 · 두 그립을 함께 쥐면 지금으로
       const solarT = logD < 0.5 && $("sF"), tB = solarT ? "sB" : "cgBack", tF = solarT ? "sF" : "cgFwd", tLab = () => ($(solarT ? "solLab" : "cosTimeLab") || {}).textContent || "";
@@ -1491,7 +1498,7 @@ let si = 2;
     toast(realScale ? "실제 크기: 행성이 너무 작아 거의 안 보여요. 행성 이름을 누르고 확대해 보세요" : "잘 보이게: 행성을 점으로 크게 보여 줘요", 4000);
   };
   applyReal();
-  document.querySelectorAll("#cosTop [data-lv]").forEach(b => b.onclick = () => { focus = b.dataset.focus === "earth" ? earthLab() : null; targetLogD = +b.dataset.lv; });
+  document.querySelectorAll("#cosTop [data-lv]").forEach(b => b.onclick = () => { focus = b.dataset.focus === "earth" ? earthLab() : null; flyOff.set(0, 0, 0); targetLogD = +b.dataset.lv; });
   const GSP = [-10, -1, 0, 1, 10];   // 1초에 백만 년
   let gi = 2;
   $("cgBack").onclick = () => { gi = Math.max(0, gi - 1); gSpeed = GSP[gi]; };
