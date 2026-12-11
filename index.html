@@ -791,7 +791,12 @@ let si = 2;
   // ===== 카메라: 지금 여기를 중심으로 돌리고 확대·축소 =====
   const MIN_LOG = -9.2;   // 지구가 화면을 채울 만큼 확대
   let focus = null;
-  const flyOff = new THREE.Vector3();   // VR로 날아서 옮겨 간 거리 (광년, 적도 좌표)   // 누른 천체를 중심으로 확대해요 (어느 단계든)
+  const flyOff = new THREE.Vector3();   // VR로 날아서 옮겨 간 거리 (광년, 적도 좌표)
+  const flySm = new THREE.Vector3();    // 화면에 쓰는 값: 날기·확대 중에는 바로, '처음으로' 같은 큰 점프는 부드럽게
+  function stepFly() {
+    const gap = flySm.distanceTo(flyOff), D = Math.pow(10, logD);
+    if (gap < D * 0.3) flySm.copy(flyOff); else flySm.lerp(flyOff, 0.08);
+  }   // 누른 천체를 중심으로 확대해요 (어느 단계든)
   const tgtCurs = {};
   // 고른 천체가 있는 단계보다 더 들어가면 다른 단계(태양 중심)로 바뀌어 버리니, 그 단계 안에서만 확대해요
   const focusMin = () => focus && focus.layer !== "solar" ? L[focus.layer].show[1] + 0.05 : MIN_LOG;
@@ -814,7 +819,7 @@ let si = 2;
     const W = innerWidth, H = innerHeight;
     if (!inXR) { renderer.setSize(W, H, false); cam.aspect = W / H; cam.updateProjectionMatrix(); }
     if (!inXR) renderer.clear();
-    let xrFirst = true;   // VR: 지우기는 three.js가 VR 화면에 직접 하도록 맡겨요 (첫 그림은 색+깊이, 다음부터는 깊이만)
+    let xrFirst = true; stepFly();   // VR: 지우기는 three.js가 VR 화면에 직접 하도록 맡겨요 (첫 그림은 색+깊이, 다음부터는 깊이만)
     updateSolar();
     const sunNow = sunGalPos(gT); sunMark.position.copy(sunNow); sunLab.pos.copy(sunNow);
     const D = Math.pow(10, logD);   // 광년
@@ -826,9 +831,9 @@ let si = 2;
       if (op <= 0) continue;
       let tgt = new THREE.Vector3();
       if (key === "galaxy") tgt = sunNow.clone().multiplyScalar(1 - gk);
-      if (key !== "sky" && flyOff.lengthSq() > 0) tgt.addScaledVector(flyOff, 1 / ly.unit);   // VR에서 날아간 만큼 중심을 옮겨요
       if (!tgtCurs[key]) tgtCurs[key] = tgt.clone();
       tgtCurs[key].lerp(focus && focus.layer === key ? focus.pos : tgt, 0.12); tgt = tgtCurs[key].clone();   // 고른 천체를 중심으로
+      if (key !== "sky" && flySm.lengthSq() > 0) tgt.addScaledVector(flySm, 1 / ly.unit);   // VR에서 날아간 만큼 중심을 옮겨요 (바로 따라가요)
       let d = D / ly.unit;
       if (key === "sky") {   // 밤하늘은 어디서 보든 방향만 같아요: 카메라를 한가운데에 두고 방향만 맞춰요
         cam.position.copy(dirV()).multiplyScalar(1e-3); cam.up.copy(GZ); cam.lookAt(0, 0, 0);
@@ -1383,7 +1388,12 @@ let si = 2;
       vrPrev.set(src, gp.buttons.map(b => b.pressed));
       if (gp.axes.length < 4) continue;
       const x = gp.axes[2], y = gp.axes[3], dz = v => Math.abs(v) < 0.15 ? 0 : v;
-      if (src.handedness === "left") { if (dz(y)) { logD = Math.min(11.3, Math.max(MIN_LOG, logD + dz(y) * 0.03)); targetLogD = null; } }   // 왼쪽 스틱: 확대·축소
+      if (src.handedness === "left") {
+        if (dz(y)) {   // 확대·축소는 '내 눈 위치'를 기준으로: 날아온 자리에서 그대로 커지고 작아져요
+          const D0 = Math.pow(10, logD); logD = Math.min(11.3, Math.max(MIN_LOG, logD + dz(y) * 0.03)); targetLogD = null;
+          const D1 = Math.pow(10, logD); flyOff.addScaledVector(dirV(), D0 - D1); flySm.addScaledVector(dirV(), D0 - D1);
+        }
+      }   // 왼쪽 스틱: 확대·축소
       else if (vrPanel.visible && panelAlbum && panelAlbum.length > 1 && Math.abs(x) > 0.6) {
         if (performance.now() > panelFlipT) { panelIdx = (panelIdx + (x > 0 ? 1 : -1) + panelAlbum.length) % panelAlbum.length; showPanelPhoto(); panelFlipT = performance.now() + 450; }
       }
