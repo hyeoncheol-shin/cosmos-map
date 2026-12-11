@@ -567,7 +567,7 @@ let si = 2;
     const mw = new THREE.Vector3(0, 0, 0);
     L.local.s.add(points([0, 0, 0], null, 8, 1));
     lab("local", "우리은하 (여기)", mw, "here");
-    for (const [n, ra, dec, d] of LOCAL) { const v = radec(ra, dec).multiplyScalar(d).sub(GAL_SUN); a.push(v.x, v.y, v.z); lab("local", n, v); }
+    for (const [n, ra, dec, d] of LOCAL) { const v = radec(ra, dec).multiplyScalar(d).add(GAL_SUN); a.push(v.x, v.y, v.z); lab("local", n, v); }
     const p = points(a, null, 6, 1); p.material.color.set(0xcfd9ff); L.local.s.add(p);
     // 은하 원반 모양을 작게 보여 주는 점들
     const rnd = mulberry(5), b = []; for (let i = 0; i < 3000; i++) { const r = Math.pow(rnd(), 0.7) * 50000, th = rnd() * 6.283; const v = gal(r * Math.cos(th), r * Math.sin(th), 0); b.push(v.x, v.y, v.z); }
@@ -830,7 +830,10 @@ let si = 2;
       ly.op = op;
       if (op <= 0) continue;
       let tgt = new THREE.Vector3();
-      if (key === "galaxy") tgt = sunNow.clone().multiplyScalar(1 - gk);
+      // VR에서는 모든 단계가 같은 자리(태양 + 날아간 만큼)를 중심으로 봐야 확대·축소가 자연스러워요
+      // (화면에서는 우리은하를 볼 때 은하 중심 쪽으로 옮겨서 보여 줘요)
+      if (key === "galaxy") tgt = vrOn ? sunNow.clone() : sunNow.clone().multiplyScalar(1 - gk);
+      if (key === "local" && vrOn) tgt = GAL_SUN.clone();
       if (!tgtCurs[key]) tgtCurs[key] = tgt.clone();
       tgtCurs[key].lerp(focus && focus.layer === key ? focus.pos : tgt, 0.12); tgt = tgtCurs[key].clone();   // 고른 천체를 중심으로
       if (key !== "sky" && flySm.lengthSq() > 0) tgt.addScaledVector(flySm, 1 / ly.unit);   // VR에서 날아간 만큼 중심을 옮겨요 (바로 따라가요)
@@ -1559,7 +1562,7 @@ let si = 2;
     let ly = null;
     if (o.layer === "stars") ly = o.pos.length();
     else if (o.layer === "galaxy") ly = o.pos.clone().sub(gal(-R_SUN, 0, 60)).length();
-    else if (o.layer === "local") ly = o.pos.clone().add(GAL_SUN).length();
+    else if (o.layer === "local") ly = o.pos.clone().sub(GAL_SUN).length();
     else if (o.layer === "cosmos") ly = o.pos.length() * 1e6;
     if (!ly || ly < 0.5 || o.el.classList.contains("model") || o.el.classList.contains("con") || o.el.classList.contains("here")) return "";
     const f = n => n.toLocaleString("ko-KR", { maximumFractionDigits: n < 10 ? 1 : 0 });
