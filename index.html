@@ -358,16 +358,25 @@ let si = 2;
     for (const s of L2SCOPES) { const v = l2.clone().addScaledVector(side, s.oy).addScaledVector(up, s.oz); s.dot.position.copy(v); s.lab.pos.copy(v); }
     if (logD < 0.5) { needTextures(); spinBodies(jd); sizeBodies(); }
   }
-  // "잘 보이게" 모드: 행성·달이 너무 작아 안 보이면 화면에서 최소 몇 픽셀은 되도록 공을 키워요 (점 대신 진짜 모습의 작은 공)
+  // "잘 보이게" 모드: 너무 작아 안 보이는 천체를 키우되, 크기 순서는 지켜요
+  //  화면에서의 최소 크기(픽셀) = 지구 6px × (실제 반지름 / 지구 반지름)^0.45  → 태양 > 목성 > 토성 > … > 지구 > 화성 > 수성
+  //  가까이 가면 실제 크기가 더 크니 저절로 진짜 크기로 보여요. 너무 커서 궤도를 덮지 않게 상한도 둬요 (AU)
+  const R_EARTH_AU = 6371 * KM_AU, R_SUN_AU = 0.00465;
+  const minPx = rAU => 6 * Math.pow(rAU / R_EARTH_AU, 0.45);
   function sizeBodies() {
     const lc = L.solar.cam; if (!lc) return;
-    const k = 2 * Math.tan(lc.fov * Math.PI / 360) / innerHeight;
-    const grow = (ball, px) => { const r = ball.geometry.parameters.radius, wpp = ball.position.distanceTo(lc.position) * k; return realScale ? 1 : Math.max(1, px * wpp / r); };
+    const k = 2 * Math.tan(lc.fov * Math.PI / 360) / innerHeight, wpp = pos => pos.distanceTo(lc.position) * k;   // 1픽셀이 몇 AU인지
+    // 태양 먼저: 가장 크게, 단 수성 궤도를 덮지 않게 최대 0.15 AU
+    const sunR = realScale ? R_SUN_AU : Math.max(R_SUN_AU, Math.min(minPx(R_SUN_AU) * wpp(new THREE.Vector3()), 0.15));
+    sunDot.scale.setScalar(sunR / 0.03);
+    // 행성: 태양보다 늘 작게 (태양의 60%까지), 그래도 최소 2픽셀은 보이게
     for (const o of planetObjs) {
-      const sc = grow(o.ball, o.p.name === "지구" ? 7 : 6); o.ball.scale.setScalar(sc); if (o.ring) o.ring.scale.setScalar(sc);
+      const r = o.ball.geometry.parameters.radius, w = wpp(o.ball.position);
+      const shownR = realScale ? r : Math.max(r, Math.min(Math.max(minPx(r) * w, 2 * w), 0.6 * sunR));
+      const sc = shownR / r; o.ball.scale.setScalar(sc); if (o.ring) o.ring.scale.setScalar(sc);
       o.dot.visible = false;
     }
-    moonBall.scale.setScalar(logD < -4.6 ? grow(moonBall, 4) : 1); moonDot.visible = false;   // 달은 지구 가까이 확대했을 때만 키워요
+    { const r = moonBall.geometry.parameters.radius; moonBall.scale.setScalar(!realScale && logD < -4.6 ? Math.max(r, Math.min(minPx(r) * wpp(moonBall.position), 0.0008)) / r : 1); moonDot.visible = false; }
   }
 
   // ===== 행성·달·태양의 실제 모습 (텍스처: Solar System Scope, CC BY 4.0) =====
