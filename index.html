@@ -1233,7 +1233,8 @@ let si = 2;
     for (const o of labels) {
       const show = vrOn && vrDbg === 0 && o.vis && nameOn && $("cosLabels").style.visibility !== "hidden";
       if (!show) { if (o._spr) o._spr.visible = false; continue; }
-      const sp = vrLabel(o), h = 0.035 * (D / L[o.layer].unit) / VR_DIST;   // 2m 앞에서 글자 높이 약 3.5cm
+      // 2m 앞에서 글자 높이 약 3.5cm. 밤하늘(sky)은 400m 밖 구에 그리니 같은 크기로 보이게 7m 높이로
+      const sp = vrLabel(o), h = o.layer === "sky" ? 0.0175 * SKY_R : 0.035 * (D / L[o.layer].unit) / VR_DIST;
       sp.visible = true; sp.position.copy(o.pos); sp.scale.set(h * sp.userData.aspect, h, 1);
       sp.material.opacity = L[o.layer].op || 1;
     }
