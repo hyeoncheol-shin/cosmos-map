@@ -161,15 +161,38 @@ let si = 5;
       <button data-lv="-0.5" data-go="알파 센타우리">알파 센타우리</button>
       <button data-lv="1.0" data-go="오리온 대성운">오리온 대성운</button>
       <b>태양계</b>
-      <button data-lv="-2.2">태양계 끝·보이저</button>
+      <button data-tour="1">▶ 다음 행성 (차례로)</button>
       <button data-lv="-3.3">☀️ 태양계</button>
+      <button data-lv="-2.2">태양계 끝·보이저</button>
+      <button data-lv="-8.5" data-go="수성">수성</button>
+      <button data-lv="-8.1" data-go="금성">금성</button>
       <button data-lv="-8.1" data-focus="earth">🌍 지구</button>
       <button data-lv="-6.8" data-focus="earth">🌍🌙 지구와 달</button>
       <button data-lv="-8.6" data-go="달">🌙 달</button>
-      <button data-lv="-8.3" data-go="화성">화성</button>
+      <button data-lv="-8.4" data-go="화성">화성</button>
+      <button data-lv="-7.0" data-go="목성">목성</button>
       <button data-lv="-6.3" data-go="목성">목성과 위성</button>
+      <button data-lv="-6.9" data-go="토성">토성</button>
       <button data-lv="-6.3" data-go="토성">토성과 위성</button>
-      <button data-lv="-6.4" data-focus="earth">🔭 L2 망원경</button>
+      <button data-lv="-7.5" data-go="천왕성">천왕성</button>
+      <button data-lv="-7.5" data-go="해왕성">해왕성</button>
+      <button data-lv="-8.8" data-go="명왕성">명왕성</button>
+      <button data-lv="-8.2" data-go="명왕성">명왕성과 카론</button>
+      <b>소행성</b>
+      <button data-lv="-9.1" data-go="세레스">세레스</button>
+      <button data-lv="-9.4" data-go="베스타">베스타</button>
+      <button data-lv="-9.4" data-go="팔라스">팔라스</button>
+      <button data-lv="-9.7" data-go="프시케">프시케</button>
+      <button data-lv="-10.6" data-go="에로스">에로스</button>
+      <button data-lv="-12.1" data-go="류구">류구</button>
+      <button data-lv="-12.4" data-go="베누">베누</button>
+      <button data-lv="-12.5" data-go="아포피스">아포피스</button>
+      <b>우주망원경</b>
+      <button data-lv="-13.9" data-go="허블">🔭 허블</button>
+      <button data-lv="-13.7" data-go="제임스 웹">🔭 제임스 웹</button>
+      <button data-lv="-13.8" data-go="낸시 그레이스 로먼">🔭 로먼</button>
+      <button data-lv="-14.3" data-go="유클리드">🔭 유클리드</button>
+      <button data-lv="-6.4" data-focus="earth">L2 (망원경들이 있는 곳)</button>
     </div>
   </div>
   <button id="cVR" style="display:none">🥽 VR로 보기</button>
@@ -271,10 +294,12 @@ let si = 5;
   // 빛: 태양에서 나와 행성의 낮과 밤을 나눠요
   L.solar.s.add(new THREE.PointLight(0xffffff, 1.6, 0, 0)); L.solar.s.add(new THREE.AmbientLight(0xffffff, 0.08));
   const KM_AU = 1 / 1.496e8;
-  const RADIUS = { "수성": 2440, "금성": 6052, "지구": 6371, "화성": 3390, "목성": 69911, "토성": 58232, "천왕성": 25362, "해왕성": 24622 };
+  const RADIUS = { "수성": 2440, "금성": 6052, "지구": 6371, "화성": 3390, "목성": 69911, "토성": 58232, "천왕성": 25362, "해왕성": 24622, "명왕성": 1188 };
   lab("solar", "태양", new THREE.Vector3(0, 0, 0), "here");
   const PLN = PL.map(p => ({ name: p[0], col: p[1], el: p[3], rt: p[4] }));
   PLN.unshift({ name: "지구", col: "#6fb3ff", el: EARTH_EL[0], rt: EARTH_EL[1] });
+  // 명왕성 (왜소행성): NASA JPL 근사 궤도 요소 (1800~2050년용)
+  PLN.push({ name: "명왕성", col: "#d8c3a5", el: [39.48211675, 0.24882730, 17.14001206, 238.92903833, 224.06891629, 110.30393684], rt: [-0.00031596, 0.00005170, 0.00004818, 145.20780515, -0.04062942, -0.01183482] });
   const planetObjs = PLN.map(p => {
     // 궤도 선
     const pts = [];
@@ -362,7 +387,8 @@ let si = 5;
     ["테티스", "토성", 531.1, 294619, 1.887802, 0xd8d8d8], ["디오네", "토성", 561.4, 377396, 2.736915, 0xcfcfcf],
     ["레아", "토성", 763.8, 527108, 4.518212, 0xc9c9c9], ["타이탄", "토성", 2574.7, 1221870, 15.945, 0xd9a54a],
     ["이아페투스", "토성", 734.5, 3560820, 79.3215, 0x9c8f7c],
-    ["티타니아", "천왕성", 788.9, 435910, 8.706234, 0xb9b0a6], ["트리톤", "해왕성", 1353.4, 354759, -5.876854, 0xd6c8c0]
+    ["티타니아", "천왕성", 788.9, 435910, 8.706234, 0xb9b0a6], ["트리톤", "해왕성", 1353.4, 354759, -5.876854, 0xd6c8c0],
+    ["카론", "명왕성", 606, 19591, 6.387230, 0xa9a39b]
   ].map(([n, pl, rk, ak, per, col], i) => {
     const ball = new THREE.Mesh(new THREE.SphereGeometry(rk * KM_AU, 24, 12), new THREE.MeshLambertMaterial({ color: col }));
     L.solar.s.add(ball);
@@ -372,6 +398,81 @@ let si = 5;
     const big = ak > 1e6 ? -5.3 : ak > 3e5 ? -5.8 : ak > 5e4 ? -6.2 : -7.2;   // 궤도가 화면에 들어올 만큼 가까이 가면 이름이 보여요
     return { n, pl, a, per, ph: (i * 137.5) % 360, ball, orb, lab: lab("solar", n, new THREE.Vector3(), "", big) };
   });
+  // ===== 유명한 소행성: NASA JPL 소천체 자료(2026년 기준 궤도 요소)로 위치를 계산해요 =====
+  // [이름, 반지름 km, [세 축 비율], a, e, i, 승교점, 근일점 인수, 평균 근점 이각, 기준일(JD), 하루 평균 운동(도), 색]
+  const ROCK = (n, rk, ax, a, e, i, om, w, ma, ep, nd, col, seed) => {
+    const L0 = om + w + ma + nd * (2451545 - ep);
+    const g = new THREE.IcosahedronGeometry(rk * KM_AU, rk > 200 ? 4 : 2), pa = g.attributes.position, rnd = mulberry(seed), v = new THREE.Vector3();
+    const bump = rk > 200 ? 0.03 : 0.12;
+    for (let k = 0; k < pa.count; k++) { v.fromBufferAttribute(pa, k); const f = 1 + (rnd() - 0.5) * bump; pa.setXYZ(k, v.x * ax[0] * f, v.y * ax[1] * f, v.z * ax[2] * f); }
+    g.computeVertexNormals();
+    const ball = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: col, flatShading: rk < 200 }));
+    L.solar.s.add(ball);
+    const el = [a, e, i, L0, om + w, om], rt = [0, 0, 0, nd * 36525, 0, 0];
+    const pts = []; for (let k = 0; k <= 180; k++) { const T = (2451545 + k / 180 * 360 / nd - 2451545) / 36525; const h = helio(el, rt, T); pts.push(ecl2eq(h[0], h[1], h[2])); }
+    const orb = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x9a9384, transparent: true, opacity: 0.3 }));
+    orb.userData.orbit = true; L.solar.s.add(orb);
+    return { n, rk, el, rt, ball, lab: lab("solar", n, new THREE.Vector3(), "", rk > 200 ? -2.6 : -3.4) };
+  };
+  const ASTS = [
+    ROCK("세레스 (왜소행성)", 469.7, [1, 0.93, 1], 2.77, 0.0797, 10.6, 80.2, 73.3, 274, 2461200.5, 0.214, 0x8d8a85, 1),
+    ROCK("베스타", 262.7, [1.1, 0.85, 1], 2.36, 0.0902, 7.14, 104, 151, 81.2, 2461200.5, 0.272, 0xa49c90, 2),
+    ROCK("팔라스", 256, [1.07, 0.92, 0.98], 2.77, 0.231, 34.9, 173, 311, 254, 2461200.5, 0.214, 0x8f918f, 3),
+    ROCK("프시케 (금속 소행성)", 111, [1.25, 0.8, 1], 2.93, 0.135, 3.1, 150, 230, 79.8, 2461200.5, 0.197, 0xb2aca2, 4),
+    ROCK("에로스", 8.4, [2, 0.65, 0.65], 1.46, 0.223, 10.8, 304, 179, 62.5, 2461200.5, 0.56, 0xa08a6c, 5),
+    ROCK("류구", 0.45, [1, 0.9, 1], 1.19, 0.191, 5.87, 251, 212, 62.3, 2461200.5, 0.758, 0x55504a, 6),
+    ROCK("베누", 0.245, [1, 0.9, 1], 1.13, 0.204, 6.03, 2.06, 66.2, 102, 2455562.5, 0.824, 0x4d4842, 7),
+    ROCK("아포피스", 0.17, [1.4, 0.8, 0.8], 0.922, 0.191, 3.34, 204, 127, 175, 2461200.5, 1.11, 0x7a7266, 8)
+  ];
+  function updateAsts(T) { for (const a of ASTS) { const h = helio(a.el, a.rt, T), v = ecl2eq(h[0], h[1], h[2]); a.ball.position.copy(v); a.lab.pos.copy(v); } }
+
+  // ===== 우주망원경 모양 (실제 크기, 멀리서는 잘 보이게 키워요) =====
+  const M_AU = KM_AU / 1000;
+  const lam = (c, em) => new THREE.MeshLambertMaterial({ color: c, emissive: em || 0x111111, side: THREE.DoubleSide });
+  function scopeModel(kind) {
+    const g = new THREE.Group(), m = x => x * M_AU;
+    const box = (w, h, d, mat, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(m(w), m(h), m(d)), mat); o.position.set(m(x), m(y), m(z)); g.add(o); return o; };
+    const cyl = (r, h, mat, x, y, z, rx) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(m(r), m(r), m(h), 32), mat); o.position.set(m(x), m(y), m(z)); if (rx) o.rotation.x = rx; g.add(o); return o; };
+    if (kind === "jwst") {
+      // 해가리개: 21 × 14 m 마름모 5겹 (보라빛 은색), 그 위에 금빛 육각 거울 18조각
+      for (let k = 0; k < 5; k++) {
+        const sh = new THREE.Shape(); sh.moveTo(m(10.6), 0); sh.lineTo(0, m(7.1)); sh.lineTo(m(-10.6), 0); sh.lineTo(0, m(-7.1)); sh.closePath();
+        const o = new THREE.Mesh(new THREE.ShapeGeometry(sh), lam(k === 0 ? 0xc9b6e6 : 0xb3a6c9, 0x2a2235)); o.rotation.x = -Math.PI / 2; o.position.y = m(k * 0.35); g.add(o);
+      }
+      const gold = lam(0xe0b040, 0x4a3410), hex = new THREE.CylinderGeometry(m(0.74), m(0.74), m(0.08), 6), mir = new THREE.Group();
+      const cells = [[0, 1], [0, -1], [0.866, 0.5], [0.866, -0.5], [-0.866, 0.5], [-0.866, -0.5]];
+      const ring2 = []; for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; ring2.push([2 * Math.cos(a), 2 * Math.sin(a)], [1.732 * Math.cos(a + Math.PI / 6), 1.732 * Math.sin(a + Math.PI / 6)]); }
+      for (const [x, y] of cells.concat(ring2)) { const o = new THREE.Mesh(hex, gold); o.rotation.x = Math.PI / 2; o.rotation.y = Math.PI / 6; o.position.set(m(x * 1.32), m(y * 1.32), 0); mir.add(o); }
+      mir.position.set(0, m(4.2), m(-1.5)); mir.rotation.x = -0.25; g.add(mir);
+      const strut = lam(0x2b2b2b); for (const a of [0, 2.1, 4.2]) { const o = new THREE.Mesh(new THREE.CylinderGeometry(m(0.06), m(0.06), m(7.2), 6), strut); o.position.set(m(Math.cos(a) * 1.2), m(4.6 + Math.sin(a) * 1.2), m(2)); o.rotation.x = Math.PI / 2.3; g.add(o); }
+      cyl(0.37, 0.1, gold, 0, 5.3, 5.2, Math.PI / 2);
+      box(1.2, 1.2, 1.2, lam(0x333a44), 0, -1, 0);
+      g.userData.r = m(10.6);
+    } else if (kind === "hubble") {
+      const sil = lam(0xd6d9de, 0x222222);
+      cyl(2.1, 13.2, sil, 0, 0, 0); cyl(2.15, 0.15, lam(0x555555), 0, 6.6, 0);
+      const door = box(0.1, 3.6, 3.4, sil, 0, 7.6, 2.2); door.rotation.x = 0.6;
+      const pv = lam(0x2b3f86, 0x0b1230); box(7.1, 0.05, 2.6, pv, 5.8, -1.5, 0); box(7.1, 0.05, 2.6, pv, -5.8, -1.5, 0);
+      cyl(0.08, 9, lam(0x888888), 0, -1.5, 0).rotation.z = Math.PI / 2;
+      g.userData.r = m(7);
+    } else if (kind === "euclid") {
+      cyl(1.5, 3.2, lam(0xcfd2d8, 0x1a1a1a), 0, 0.6, 0); box(3.1, 1, 3.1, lam(0xa88a4a, 0x2a1d08), 0, -1.4, 0);
+      box(0.05, 4.5, 3.6, lam(0x23356e, 0x0a1028), 1.8, 0.2, 0);
+      g.userData.r = m(2.5);
+    } else {   // 로먼
+      cyl(1.3, 7, lam(0xd8dbe0, 0x1a1a1a), 0, 1.2, 0); box(4, 2, 4, lam(0x9a8a6a, 0x221a0a), 0, -3.2, 0);
+      const pv = lam(0x23356e, 0x0a1028), sh = new THREE.Mesh(new THREE.CylinderGeometry(m(2.4), m(2.4), m(8), 24, 1, true, -Math.PI / 2, Math.PI), pv); sh.position.y = m(0.8); g.add(sh);
+      g.userData.r = m(6.3);
+    }
+    L.solar.s.add(g); g.visible = false; return g;
+  }
+  const hubbleModel = scopeModel("hubble");
+  L2SCOPES.forEach((s, i) => { s.model = scopeModel(["jwst", "roman", "euclid"][i]); });
+  function placeScope(g, pos) {   // 해를 등지고 서게 (해가리개가 해 쪽)
+    g.position.copy(pos); const away = pos.clone().normalize();
+    g.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), away.clone().negate());
+  }
+
   function updateSats(jd) {
     const q = new THREE.Quaternion();
     for (const m of SATS) {
@@ -388,7 +489,7 @@ let si = 5;
     const time = viewer.clock.currentTime, jd = time.dayNumber + time.secondsOfDay / 86400, T = (jd - 2451545) / 36525;
     for (const o of planetObjs) { const h = helio(o.p.el, o.p.rt, T); const v = ecl2eq(h[0], h[1], h[2]); o.dot.position.copy(v); o.ball.position.copy(v); o.lab.pos.copy(v); if (o.p.name === "지구") earthPos = v; }
     { const m = moonGeo(T), v = earthPos.clone().add(ecl2eq(m[0], m[1], m[2])); moonBall.position.copy(v); moonDot.position.copy(v); moonLab.pos.copy(v); moonDot.visible = !realScale && logD < -4.6; }
-    updateSats(jd); moonOrbit(jd); moonOrb.position.copy(earthPos);
+    updateSats(jd); updateAsts(T); moonOrbit(jd); moonOrb.position.copy(earthPos);
     for (const p of PROBES) {
       const d = Math.max(1, p.d0 + (jd - p.jd0) / 365.25 * p.v), v = p.dir.clone().multiplyScalar(d);
       p.dot.position.copy(v); p.lab.pos.copy(v);
@@ -397,8 +498,12 @@ let si = 5;
     const out = earthPos.clone().normalize(), side = new THREE.Vector3().crossVectors(out, GZ).normalize(), up = new THREE.Vector3().crossVectors(side, out);
     const l2 = earthPos.clone().addScaledVector(out, 0.01);
     l2Lab.pos.copy(l2);
-    hubbleLab.pos.copy(earthPos);
-    for (const s of L2SCOPES) { const v = l2.clone().addScaledVector(side, s.oy).addScaledVector(up, s.oz); s.dot.position.copy(v); s.lab.pos.copy(v); }
+    { // 허블: 지구 적도에서 28.5° 기운 궤도, 고도 약 530km, 약 95분에 한 바퀴
+      const th = ((jd - 2451545) * 1440 / 95.4 % 1) * Math.PI * 2, ri = 0.497, R = 6901 * KM_AU;
+      const v = new THREE.Vector3(R * Math.cos(th), R * Math.sin(th) * Math.cos(ri), R * Math.sin(th) * Math.sin(ri)).add(earthPos);
+      hubbleLab.pos.copy(v); placeScope(hubbleModel, v);
+    }
+    for (const s of L2SCOPES) { const v = l2.clone().addScaledVector(side, s.oy).addScaledVector(up, s.oz); s.dot.position.copy(v); s.lab.pos.copy(v); placeScope(s.model, v); }
     if (logD < 0.5) { needTextures(); spinBodies(jd); sizeBodies(); }
   }
   // "잘 보이게" 모드: 너무 작아 안 보이는 천체를 키우되, 크기 순서는 지켜요
@@ -423,13 +528,18 @@ let si = 5;
     }
     { const r = moonBall.geometry.parameters.radius; moonBall.scale.setScalar(!realScale && logD < -4.6 ? Math.max(r, Math.min(minPx(r) * wpp(moonBall.position), 0.0008)) / r : 1); moonDot.visible = false; }
     // 위성: 너무 작으면 최소 3픽셀로, 단 궤도 반지름의 12%보다 크지 않게 (행성에 붙어 보이지 않게)
+    for (const a of ASTS) { const r = a.rk * KM_AU, w = wpp(a.ball.position); a.ball.scale.setScalar(realScale ? 1 : toward(r, Math.max(r, Math.min(3 * w, 0.004))) / r); }
+    // 망원경: 가까이 가면(지구·L2 근처) 모양이 보여요. 최소 40픽셀, 서로 겹치지 않을 만큼만 키워요
+    const scope = (g, cap, dot) => { const near = logD < -5.2; g.visible = near; if (dot) dot.visible = !near; if (!near) return; const r = g.userData.r, w = wpp(g.position); g.scale.setScalar(realScale ? 1 : Math.max(r, Math.min(40 * w, cap)) / r); };
+    scope(hubbleModel, 300 * KM_AU);
+    for (const s of L2SCOPES) scope(s.model, 0.0003, s.dot);
     for (const m of SATS) { const r = m.ball.geometry.parameters.radius, w = wpp(m.ball.position); m.ball.scale.setScalar(realScale ? 1 : Math.max(r, Math.min(Math.max(minPx(r), 3) * w, m.a * 0.12)) / r); }
   }
 
   // ===== 행성·달·태양의 실제 모습 (텍스처: Solar System Scope, CC BY 4.0) =====
   // 처음 태양계 가까이 갈 때 textures.js를 한 번만 불러와요 (앱에는 이미 들어 있어요)
-  const POLE = { "수성": [281.01, 61.42], "금성": [272.76, 67.16], "지구": [0, 90], "화성": [317.68, 52.89], "목성": [268.05, 64.49], "토성": [40.59, 83.54], "천왕성": [257.31, -15.18], "해왕성": [299.36, 43.46] };
-  const SPIN = { "수성": [329.5469, 6.1385025], "금성": [160.20, -1.4813688], "화성": [176.63, 350.89198226], "목성": [284.95, 870.536], "토성": [38.90, 810.7939024], "천왕성": [203.81, -501.1600928], "해왕성": [249.978, 541.1397757] };
+  const POLE = { "수성": [281.01, 61.42], "금성": [272.76, 67.16], "지구": [0, 90], "화성": [317.68, 52.89], "목성": [268.05, 64.49], "토성": [40.59, 83.54], "천왕성": [257.31, -15.18], "해왕성": [299.36, 43.46], "명왕성": [132.99, -6.16] };
+  const SPIN = { "수성": [329.5469, 6.1385025], "금성": [160.20, -1.4813688], "화성": [176.63, 350.89198226], "목성": [284.95, 870.536], "토성": [38.90, 810.7939024], "천왕성": [203.81, -501.1600928], "해왕성": [249.978, 541.1397757], "명왕성": [302.695, 56.3625225] };
   const TEXKEY = { "수성": "mercury", "금성": "venus", "지구": "earth", "화성": "mars", "목성": "jupiter", "토성": "saturn", "천왕성": "uranus", "해왕성": "neptune" };
   const Y_AX = new THREE.Vector3(0, 1, 0);
   for (const o of planetObjs) { const pl = POLE[o.p.name]; if (pl) o.poleQ = new THREE.Quaternion().setFromUnitVectors(Y_AX, radec(pl[0], pl[1])); }
@@ -834,7 +944,7 @@ let si = 5;
   };
 
   // ===== 카메라: 지금 여기를 중심으로 돌리고 확대·축소 =====
-  const MIN_LOG = -10.6;   // 작은 위성도 가까이 볼 수 있게 (천체를 고르면 그 표면 바로 앞까지만)
+  const MIN_LOG = -14.6;   // 작은 위성도 가까이 볼 수 있게 (천체를 고르면 그 표면 바로 앞까지만)
   let focus = null;
   const flyOff = new THREE.Vector3();   // VR로 날아서 옮겨 간 거리 (광년, 적도 좌표)
   const flySm = new THREE.Vector3();    // 화면에 쓰는 값: 날기·확대 중에는 바로, '처음으로' 같은 큰 점프는 부드럽게
@@ -850,6 +960,9 @@ let si = 5;
     const po = planetObjs.find(p => p.lab === o); if (po) return po.ball.geometry.parameters.radius * po.ball.scale.x;
     if (o === moonLab) return moonBall.geometry.parameters.radius * moonBall.scale.x;
     const m = SATS.find(x => x.lab === o); if (m) return m.ball.geometry.parameters.radius * m.ball.scale.x;
+    const a = ASTS.find(x => x.lab === o); if (a) return a.rk * KM_AU * a.ball.scale.x;
+    if (o === hubbleLab) return hubbleModel.userData.r * hubbleModel.scale.x;
+    const sc = L2SCOPES.find(x => x.lab === o); if (sc) return sc.model.userData.r * sc.model.scale.x;
     if (o.pos.lengthSq() === 0 && plain(o.full || o.el.textContent).startsWith("태양")) return 0.03 * sunDot.scale.x;
     return 0;
   }
@@ -1413,8 +1526,8 @@ let si = 5;
     return o;
   }
   // ===== VR 메뉴판: 왼손 Y 버튼으로 열고, 레이저로 가리키고 트리거 톡 =====
-  const menuCv = document.createElement("canvas"); menuCv.width = 1024; menuCv.height = 1024;
-  const vrMenu = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(menuCv), transparent: true, depthTest: false }));
+  const menuCv = document.createElement("canvas"); menuCv.width = 1024; menuCv.height = 1280;
+  const vrMenu = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.375), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(menuCv), transparent: true, depthTest: false }));
   vrMenu.visible = false; vrMenu.renderOrder = 5; hud.add(vrMenu); hudSp.renderOrder = 10;
   let menuItems = [], menuHover = -1, menuHoverNew = -1, menuH = 1000;
   const menuRc = new THREE.Raycaster();
@@ -1427,9 +1540,9 @@ let si = 5;
   function buildMenu() {
     menuItems = []; let y = 20;
     const sec = t => { menuItems.push({ h: t, y }); y += 58; };
-    const row = arr => { arr.forEach((it, i) => { if (i && i % 4 === 0) y += 74; it.x = 14 + (i % 4) * 250; it.y = y; it.w = 242; it.h = 66; menuItems.push(it); }); y += 84; };
+    const row = arr => { arr.forEach((it, i) => { if (i && i % 5 === 0) y += 74; it.x = 10 + (i % 5) * 202; it.y = y; it.w = 196; it.h = 66; menuItems.push(it); }); y += 84; };
     sec("🧭 이동");
-    row([...document.querySelectorAll("#cosGo [data-lv]")].map(b => ({ t: b.textContent.trim(), close: true, run: () => { b.click(); vrToast(b.textContent.trim() + "(으)로 이동"); } })));
+    row([...document.querySelectorAll("#cosGo [data-lv], #cosGo [data-tour]")].map(b => ({ t: b.textContent.trim(), close: true, run: () => { if (b.dataset.tour) vrToast("▶ " + window.__tourNext()); else { b.click(); vrToast(b.textContent.trim() + "(으)로 이동"); } } })));
     sec("⚙ 보기");
     row([...document.querySelectorAll("#cosOpt button")].map(b => ({ t: b.textContent.trim(), tog: b, run: () => b.click() })));
     sec("⏱ 시간");
@@ -1438,15 +1551,15 @@ let si = 5;
   }
   function drawMenu() {
     const g = menuCv.getContext("2d"), F = "'Apple SD Gothic Neo','Noto Sans KR',sans-serif";
-    g.clearRect(0, 0, 1024, 1024);
+    g.clearRect(0, 0, 1024, 1280);
     g.fillStyle = "rgba(14,16,24,.93)"; g.beginPath(); g.roundRect ? g.roundRect(0, 0, 1024, menuH, 30) : g.rect(0, 0, 1024, menuH); g.fill();
-    g.textBaseline = "middle"; g.fillStyle = "#6f7f9c"; g.font = "400 24px sans-serif"; g.textAlign = "right"; g.fillText("메뉴 v3", 1000, 48);
+    g.textBaseline = "middle"; g.fillStyle = "#6f7f9c"; g.font = "400 24px sans-serif"; g.textAlign = "right"; g.fillText("메뉴 v4", 1000, 48);
     menuItems.forEach((it, i) => {
       if (it.h) { g.fillStyle = "#9fb4d8"; g.font = "700 34px " + F; g.textAlign = "left"; g.fillText(it.h, 24, it.y + 28); return; }
       const on = it.tog && it.tog.classList.contains("on");
       g.fillStyle = i === menuHover ? "rgba(255,226,122,.9)" : on ? "rgba(127,119,221,.9)" : "rgba(44,48,62,.95)";
       g.beginPath(); g.roundRect ? g.roundRect(it.x, it.y, it.w, it.h, 16) : g.rect(it.x, it.y, it.w, it.h); g.fill();
-      let fs = 30; g.font = "600 " + fs + "px " + F; while (fs > 18 && g.measureText(it.t).width > it.w - 20) { fs -= 2; g.font = "600 " + fs + "px " + F; }
+      let fs = 28; g.font = "600 " + fs + "px " + F; while (fs > 18 && g.measureText(it.t).width > it.w - 20) { fs -= 2; g.font = "600 " + fs + "px " + F; }
       g.fillStyle = i === menuHover ? "#111" : "#fff"; g.textAlign = "center";
       g.fillText((it.tog ? (on ? "● " : "○ ") : "") + it.t, it.x + it.w / 2, it.y + it.h / 2 + 1);
     });
@@ -1461,7 +1574,7 @@ let si = 5;
   function closeVrMenu() { vrMenu.visible = false; menuHover = -1; }
   function menuHit(origin, dir) {
     menuRc.set(origin, dir); const h = menuRc.intersectObject(vrMenu)[0]; if (!h || !h.uv) return null;
-    const px = h.uv.x * 1024, py = (1 - h.uv.y) * 1024; if (py > menuH) return null;
+    const px = h.uv.x * 1024, py = (1 - h.uv.y) * 1280; if (py > menuH) return null;
     return { p: h.point, i: menuItems.findIndex(it => it.run && px >= it.x && px <= it.x + it.w && py >= it.y && py <= it.y + it.h) };
   }
   function menuDo(i) { const it = menuItems[i]; if (!it) return; it.run(); if (it.close) closeVrMenu(); else setTimeout(drawMenu, 60); }
@@ -1469,7 +1582,7 @@ let si = 5;
   const onOff = id => $(id).classList.contains("on") ? "켬" : "끔";
   // 컨트롤러: 스틱은 돌리기·확대, 버튼은 옵션 (A/B 오른손, X/Y 왼손)
   const vrPrev = new Map();
-  const VR_STOPS = [["🏠 태양계", -3.3], ["🌍 지구", -8.1, "지구"], ["🌍🌙 지구와 달", -6.8, "지구"], ["🪐 목성과 위성", -6.3, "목성"], ["🪐 토성과 위성", -6.3, "토성"], ["⭐ 가까운 별", 1.3], ["🌀 우리은하", 5.1], ["🌀 안드로메다은하", 6.3, "안드로메다은하"], ["🕸 우주 거대구조", 9.3], ["🌌 관측 가능한 우주", 11.1]];
+  const VR_STOPS = [["🏠 태양계", -3.3], ["수성", -8.5, "수성"], ["금성", -8.1, "금성"], ["🌍 지구", -8.1, "지구"], ["🌍🌙 지구와 달", -6.8, "지구"], ["화성", -8.4, "화성"], ["🪐 목성과 위성", -6.3, "목성"], ["🪐 토성과 위성", -6.3, "토성"], ["천왕성", -7.5, "천왕성"], ["해왕성", -7.5, "해왕성"], ["명왕성", -8.8, "명왕성"], ["⭐ 가까운 별", 1.3], ["🌀 우리은하", 5.1], ["🌀 안드로메다은하", 6.3, "안드로메다은하"], ["🕸 우주 거대구조", 9.3], ["🌌 관측 가능한 우주", 11.1]];
   let vrStop = 0;
   function vrGo(i) { vrStop = i; focus = VR_STOPS[i][2] ? (VR_STOPS[i][2] === "지구" ? earthLab() : labels.find(o => plain(o.full || o.el.textContent).startsWith(VR_STOPS[i][2])) || null) : null; flyOff.set(0, 0, 0); targetLogD = VR_STOPS[i][1]; vrToast(VR_STOPS[i][0] + "(으)로 이동"); }
   let vrDbg = 0;   // 오른손 트리거로 바꾸는 진단 단계: 0 보통 · 1 글자판 끔 · 2 선·구 끔 · 3 모든 그림 끔
@@ -1831,6 +1944,15 @@ let si = 5;
     $("cosGo").classList.remove("on"); $("cGoB").classList.remove("on");
     toast(b.textContent.replace(/^[^가-힣A-Za-z]+/, "") + "(으)로 가요", 1600);
   });
+  // 행성 차례로: 누를 때마다 수성 → 금성 → … → 명왕성
+  const TOUR = ["수성", "금성", "지구", "화성", "목성", "토성", "천왕성", "해왕성", "명왕성"];
+  let tourI = -1;
+  window.__tourNext = () => {
+    tourI = (tourI + 1) % TOUR.length; const n = TOUR[tourI];
+    const b = [...document.querySelectorAll("#cosGo [data-lv]")].find(x => n === "지구" ? x.dataset.focus === "earth" : x.dataset.go === n);
+    if (b) b.click(); return `${tourI + 1}/${TOUR.length} ${n}`;
+  };
+  document.querySelector("#cosGo [data-tour]").onclick = () => { const t = window.__tourNext(); toast("▶ " + t, 1600); };
   $("cGoB").onclick = () => { const on = !$("cosGo").classList.contains("on"); $("cosGo").classList.toggle("on", on); $("cGoB").classList.toggle("on", on); $("cosOpt").classList.remove("on"); $("cOptB").classList.remove("on"); };
   cvs.addEventListener("pointerdown", () => { $("cosGo").classList.remove("on"); $("cGoB").classList.remove("on"); });
   const GSP = [-10, -1, 0, 1, 10];   // 1초에 백만 년
