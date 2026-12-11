@@ -164,10 +164,11 @@ let si = 2;
       <button data-lv="-2.2">태양계 끝·보이저</button>
       <button data-lv="-3.3">☀️ 태양계</button>
       <button data-lv="-8.1" data-focus="earth">🌍 지구</button>
+      <button data-lv="-6.8" data-focus="earth">🌍🌙 지구와 달</button>
       <button data-lv="-8.6" data-go="달">🌙 달</button>
       <button data-lv="-8.3" data-go="화성">화성</button>
-      <button data-lv="-7.1" data-go="목성">목성</button>
-      <button data-lv="-6.8" data-go="토성">토성</button>
+      <button data-lv="-6.3" data-go="목성">목성과 위성</button>
+      <button data-lv="-6.3" data-go="토성">토성과 위성</button>
       <button data-lv="-6.4" data-focus="earth">🔭 L2 망원경</button>
     </div>
   </div>
@@ -342,10 +343,43 @@ let si = 2;
     return [r * cs(lat) * cs(lon), r * cs(lat) * sn(lon), r * sn(lat)];
   }
 
+  // ===== 다른 행성의 큰 위성: 크기·궤도 반지름·주기는 실제 값, 궤도 위 위치는 대략 (모형) =====
+  // [이름, 행성, 반지름 km, 궤도 반지름 km, 공전 주기(일, 음수는 거꾸로), 색]
+  const SATS = [
+    ["포보스", "화성", 11.3, 9376, 0.31891, 0x9a8a7a], ["데이모스", "화성", 6.2, 23463, 1.26244, 0xa89a88],
+    ["이오", "목성", 1821.6, 421700, 1.769138, 0xe8d36a], ["유로파", "목성", 1560.8, 671034, 3.551181, 0xd9cbb0],
+    ["가니메데", "목성", 2634.1, 1070412, 7.154553, 0xa89d8e], ["칼리스토", "목성", 2410.3, 1882709, 16.689018, 0x7d7266],
+    ["미마스", "토성", 198.2, 185539, 0.942422, 0xbdbdbd], ["엔셀라두스", "토성", 252.1, 237948, 1.370218, 0xf4f6fa],
+    ["테티스", "토성", 531.1, 294619, 1.887802, 0xd8d8d8], ["디오네", "토성", 561.4, 377396, 2.736915, 0xcfcfcf],
+    ["레아", "토성", 763.8, 527108, 4.518212, 0xc9c9c9], ["타이탄", "토성", 2574.7, 1221870, 15.945, 0xd9a54a],
+    ["이아페투스", "토성", 734.5, 3560820, 79.3215, 0x9c8f7c],
+    ["티타니아", "천왕성", 788.9, 435910, 8.706234, 0xb9b0a6], ["트리톤", "해왕성", 1353.4, 354759, -5.876854, 0xd6c8c0]
+  ].map(([n, pl, rk, ak, per, col], i) => {
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(rk * KM_AU, 24, 12), new THREE.MeshLambertMaterial({ color: col }));
+    L.solar.s.add(ball);
+    const a = ak * KM_AU, pts = []; for (let j = 0; j <= 96; j++) { const t = j / 96 * Math.PI * 2; pts.push(new THREE.Vector3(a * Math.cos(t), 0, a * Math.sin(t))); }
+    const orb = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x8fa6c8, transparent: true, opacity: 0.35 }));
+    orb.userData.orbit = true; L.solar.s.add(orb);
+    const big = ak > 1e6 ? -5.3 : ak > 3e5 ? -5.8 : ak > 5e4 ? -6.2 : -7.2;   // 궤도가 화면에 들어올 만큼 가까이 가면 이름이 보여요
+    return { n, pl, a, per, ph: (i * 137.5) % 360, ball, orb, lab: lab("solar", n, new THREE.Vector3(), "", big) };
+  });
+  function updateSats(jd) {
+    const q = new THREE.Quaternion();
+    for (const m of SATS) {
+      const po = planetObjs.find(o => o.p.name === m.pl); if (!po) continue;
+      q.copy(po.poleQ || q.identity());
+      const th = (m.ph + 360 * (jd - 2451545) / m.per) * Math.PI / 180;
+      const v = new THREE.Vector3(m.a * Math.cos(th), 0, m.a * Math.sin(th)).applyQuaternion(q).add(po.ball.position);
+      m.ball.position.copy(v); m.lab.pos.copy(v);
+      m.orb.position.copy(po.ball.position); m.orb.quaternion.copy(q);
+    }
+  }
+
   function updateSolar() {
     const time = viewer.clock.currentTime, jd = time.dayNumber + time.secondsOfDay / 86400, T = (jd - 2451545) / 36525;
     for (const o of planetObjs) { const h = helio(o.p.el, o.p.rt, T); const v = ecl2eq(h[0], h[1], h[2]); o.dot.position.copy(v); o.ball.position.copy(v); o.lab.pos.copy(v); if (o.p.name === "지구") earthPos = v; }
     { const m = moonGeo(T), v = earthPos.clone().add(ecl2eq(m[0], m[1], m[2])); moonBall.position.copy(v); moonDot.position.copy(v); moonLab.pos.copy(v); moonDot.visible = !realScale && logD < -4.6; }
+    updateSats(jd);
     for (const p of PROBES) {
       const d = Math.max(1, p.d0 + (jd - p.jd0) / 365.25 * p.v), v = p.dir.clone().multiplyScalar(d);
       p.dot.position.copy(v); p.lab.pos.copy(v);
@@ -379,6 +413,8 @@ let si = 2;
       o.dot.visible = false;
     }
     { const r = moonBall.geometry.parameters.radius; moonBall.scale.setScalar(!realScale && logD < -4.6 ? Math.max(r, Math.min(minPx(r) * wpp(moonBall.position), 0.0008)) / r : 1); moonDot.visible = false; }
+    // 위성: 너무 작으면 최소 3픽셀로, 단 궤도 반지름의 12%보다 크지 않게 (행성에 붙어 보이지 않게)
+    for (const m of SATS) { const r = m.ball.geometry.parameters.radius, w = wpp(m.ball.position); m.ball.scale.setScalar(realScale ? 1 : Math.max(r, Math.min(Math.max(minPx(r), 3) * w, m.a * 0.12)) / r); }
   }
 
   // ===== 행성·달·태양의 실제 모습 (텍스처: Solar System Scope, CC BY 4.0) =====
@@ -1380,7 +1416,7 @@ let si = 2;
     const g = menuCv.getContext("2d"), F = "'Apple SD Gothic Neo','Noto Sans KR',sans-serif";
     g.clearRect(0, 0, 1024, 1024);
     g.fillStyle = "rgba(14,16,24,.93)"; g.beginPath(); g.roundRect ? g.roundRect(0, 0, 1024, menuH, 30) : g.rect(0, 0, 1024, menuH); g.fill();
-    g.textBaseline = "middle";
+    g.textBaseline = "middle"; g.fillStyle = "#6f7f9c"; g.font = "400 24px sans-serif"; g.textAlign = "right"; g.fillText("메뉴 v3", 1000, 48);
     menuItems.forEach((it, i) => {
       if (it.h) { g.fillStyle = "#9fb4d8"; g.font = "700 34px " + F; g.textAlign = "left"; g.fillText(it.h, 24, it.y + 28); return; }
       const on = it.tog && it.tog.classList.contains("on");
@@ -1409,7 +1445,7 @@ let si = 2;
   const onOff = id => $(id).classList.contains("on") ? "켬" : "끔";
   // 컨트롤러: 스틱은 돌리기·확대, 버튼은 옵션 (A/B 오른손, X/Y 왼손)
   const vrPrev = new Map();
-  const VR_STOPS = [["🏠 태양계", -3.3], ["🌍 지구", -8.1, "지구"], ["🪐 토성", -6.8, "토성"], ["⭐ 가까운 별", 1.3], ["🌀 우리은하", 5.1], ["🌀 안드로메다은하", 6.3, "안드로메다은하"], ["🕸 우주 거대구조", 9.3], ["🌌 관측 가능한 우주", 11.1]];
+  const VR_STOPS = [["🏠 태양계", -3.3], ["🌍 지구", -8.1, "지구"], ["🌍🌙 지구와 달", -6.8, "지구"], ["🪐 목성과 위성", -6.3, "목성"], ["🪐 토성과 위성", -6.3, "토성"], ["⭐ 가까운 별", 1.3], ["🌀 우리은하", 5.1], ["🌀 안드로메다은하", 6.3, "안드로메다은하"], ["🕸 우주 거대구조", 9.3], ["🌌 관측 가능한 우주", 11.1]];
   let vrStop = 0;
   function vrGo(i) { vrStop = i; focus = VR_STOPS[i][2] ? (VR_STOPS[i][2] === "지구" ? earthLab() : labels.find(o => plain(o.full || o.el.textContent).startsWith(VR_STOPS[i][2])) || null) : null; flyOff.set(0, 0, 0); targetLogD = VR_STOPS[i][1]; vrToast(VR_STOPS[i][0] + "(으)로 이동"); }
   let vrDbg = 0;   // 오른손 트리거로 바꾸는 진단 단계: 0 보통 · 1 글자판 끔 · 2 선·구 끔 · 3 모든 그림 끔
