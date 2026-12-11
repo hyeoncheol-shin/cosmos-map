@@ -834,7 +834,7 @@ let si = 5;
   };
 
   // ===== 카메라: 지금 여기를 중심으로 돌리고 확대·축소 =====
-  const MIN_LOG = -9.2;   // 지구가 화면을 채울 만큼 확대
+  const MIN_LOG = -10.6;   // 작은 위성도 가까이 볼 수 있게 (천체를 고르면 그 표면 바로 앞까지만)
   let focus = null;
   const flyOff = new THREE.Vector3();   // VR로 날아서 옮겨 간 거리 (광년, 적도 좌표)
   const flySm = new THREE.Vector3();    // 화면에 쓰는 값: 날기·확대 중에는 바로, '처음으로' 같은 큰 점프는 부드럽게
@@ -844,7 +844,22 @@ let si = 5;
   }   // 누른 천체를 중심으로 확대해요 (어느 단계든)
   const tgtCurs = {};
   // 고른 천체가 있는 단계보다 더 들어가면 다른 단계(태양 중심)로 바뀌어 버리니, 그 단계 안에서만 확대해요
-  const focusMin = () => focus && focus.layer !== "solar" ? L[focus.layer].show[1] + 0.05 : MIN_LOG;
+  const focusMin = () => !focus ? MIN_LOG : focus.layer !== "solar" ? L[focus.layer].show[1] + 0.05 : Math.max(MIN_LOG, Math.log10(Math.max(1e-30, 1.4 * bodyR(focus)) * L.solar.unit));
+  // 고른 천체의 지금 보이는 반지름 (AU): 그보다 가까이 들어가면 천체 속으로 들어가니까요
+  function bodyR(o) {
+    const po = planetObjs.find(p => p.lab === o); if (po) return po.ball.geometry.parameters.radius * po.ball.scale.x;
+    if (o === moonLab) return moonBall.geometry.parameters.radius * moonBall.scale.x;
+    const m = SATS.find(x => x.lab === o); if (m) return m.ball.geometry.parameters.radius * m.ball.scale.x;
+    if (o.pos.lengthSq() === 0 && plain(o.full || o.el.textContent).startsWith("태양")) return 0.03 * sunDot.scale.x;
+    return 0;
+  }
+  // VR에서 날기 시작할 때: 보고 있던 천체(지구 등)를 날아온 자리로 바꿔서, 그 자리에서 이어서 날아요
+  function releaseFocus() {
+    const f = focus; focus = null; if (!f) return;
+    const base = f.layer === "galaxy" ? sunGalPos(gT) : f.layer === "local" ? GAL_SUN.clone() : new THREE.Vector3();
+    flyOff.addScaledVector(f.pos.clone().sub(base), L[f.layer].unit); flySm.copy(flyOff);
+    for (const k in tgtCurs) delete tgtCurs[k];
+  }
   let logD = -3.0, targetLogD = null, yaw = 0.6, pitch = 0.9, on = false;
   const fade = (x, [a, b, c, d]) => x <= a || x >= d ? 0 : x < b ? (x - a) / (b - a) : x > c ? (d - x) / (d - c) : 1;
   function layerOpacity(obj, op) { obj.traverse(o => { if (o.material) { if (o.material.userData.base === undefined) o.material.userData.base = o.material.opacity; o.material.opacity = o.material.userData.base * op; } }); }
@@ -1490,7 +1505,7 @@ let si = 5;
         const pose = pose0;
         {
           const q = pose.transform.orientation, dir = new THREE.Vector3(0, 0, -1).applyQuaternion(new THREE.Quaternion(q.x, q.y, q.z, q.w)).applyQuaternion(cam.quaternion);
-          flyOff.addScaledVector(dir, Math.pow(10, logD) * 0.015 * tv * tv); focus = null;
+          if (focus) releaseFocus(); flyOff.addScaledVector(dir, Math.pow(10, logD) * 0.015 * tv * tv);
         }
       }
       vrPrev.set(src, gp.buttons.map(b => b.pressed));
