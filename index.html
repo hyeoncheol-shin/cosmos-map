@@ -1539,7 +1539,7 @@ let si = 5;
   }
   function buildMenu() {
     menuItems = []; let y = 20;
-    const sec = t => { menuItems.push({ h: t, y }); y += 58; };
+    const sec = t => { menuItems.push({ hd: t, y }); y += 58; };
     const row = arr => { arr.forEach((it, i) => { if (i && i % 5 === 0) y += 74; it.x = 10 + (i % 5) * 202; it.y = y; it.w = 196; it.h = 66; menuItems.push(it); }); y += 84; };
     sec("🧭 이동");
     row([...document.querySelectorAll("#cosGo [data-lv], #cosGo [data-tour]")].map(b => ({ t: b.textContent.trim(), close: true, run: () => { if (b.dataset.tour) vrToast("▶ " + window.__tourNext()); else { b.click(); vrToast(b.textContent.trim() + "(으)로 이동"); } } })));
@@ -1553,9 +1553,9 @@ let si = 5;
     const g = menuCv.getContext("2d"), F = "'Apple SD Gothic Neo','Noto Sans KR',sans-serif";
     g.clearRect(0, 0, 1024, 1280);
     g.fillStyle = "rgba(14,16,24,.93)"; g.beginPath(); g.roundRect ? g.roundRect(0, 0, 1024, menuH, 30) : g.rect(0, 0, 1024, menuH); g.fill();
-    g.textBaseline = "middle"; g.fillStyle = "#6f7f9c"; g.font = "400 24px sans-serif"; g.textAlign = "right"; g.fillText("메뉴 v4", 1000, 48);
+    g.textBaseline = "middle"; g.fillStyle = "#6f7f9c"; g.font = "400 24px sans-serif"; g.textAlign = "right"; g.fillText("메뉴 v5", 1000, 48);
     menuItems.forEach((it, i) => {
-      if (it.h) { g.fillStyle = "#9fb4d8"; g.font = "700 34px " + F; g.textAlign = "left"; g.fillText(it.h, 24, it.y + 28); return; }
+      if (it.hd) { g.fillStyle = "#9fb4d8"; g.font = "700 34px " + F; g.textAlign = "left"; g.fillText(it.hd, 24, it.y + 28); return; }
       const on = it.tog && it.tog.classList.contains("on");
       g.fillStyle = i === menuHover ? "rgba(255,226,122,.9)" : on ? "rgba(127,119,221,.9)" : "rgba(44,48,62,.95)";
       g.beginPath(); g.roundRect ? g.roundRect(it.x, it.y, it.w, it.h, 16) : g.rect(it.x, it.y, it.w, it.h); g.fill();
