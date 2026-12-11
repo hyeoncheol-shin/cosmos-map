@@ -32,7 +32,7 @@ let riding = null; function leaveRide() {}
 const viewer = { useDefaultRenderLoop: false, clock: {
   jd: Date.now() / 86400000 + 2440587.5, last: performance.now(), mult: 1,
   get currentTime() { return { dayNumber: Math.floor(this.jd), secondsOfDay: (this.jd % 1) * 86400 }; },
-  set currentTime(v) { this.jd = Date.now() / 86400000 + 2440587.5; this.mult = 1; si = 2; },
+  set currentTime(v) { this.jd = Date.now() / 86400000 + 2440587.5; this.mult = 1; si = 5; },
   tick() { const n = performance.now(); this.jd += (n - this.last) / 1000 * this.mult / 86400; this.last = n; }
 } };
 const Cesium = { JulianDate: { now: () => ({}) } };
@@ -57,7 +57,7 @@ function helio(el, rt, T) {
           (so * sI) * xp + (co * sI) * yp];
 }
 
-let si = 2;
+let si = 5;
 </script><script src="galaxies.js"></script>
 <!-- ===== 우주 줌 (우주 전체 → 국부은하군 → 우리은하 → 가까운 별 → 태양계) ===== -->
 <style>
@@ -333,6 +333,15 @@ let si = 2;
   L.solar.s.add(moonBall);
   const moonDot = points([0, 0, 0], null, 5, 1); moonDot.material.color.set(0xdedad0); moonDot.material.blending = THREE.NormalBlending; L.solar.s.add(moonDot);
   const moonLab = lab("solar", "달", new THREE.Vector3(), "", -4.6);
+  // 달 궤도: 지금부터 한 달(27.3일) 동안 달이 지나갈 길을 그려요 (하루에 한 번 다시 그려요)
+  const moonOrb = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x8fa6c8, transparent: true, opacity: 0.35 }));
+  moonOrb.userData.orbit = true; L.solar.s.add(moonOrb);
+  let moonOrbJd = -1e9;
+  function moonOrbit(jd) {
+    if (Math.abs(jd - moonOrbJd) < 1) return; moonOrbJd = jd;
+    const pts = []; for (let i = 0; i <= 120; i++) { const m = moonGeo((jd + i / 120 * 27.32 - 2451545) / 36525); pts.push(ecl2eq(m[0], m[1], m[2])); }
+    moonOrb.geometry.setFromPoints(pts);
+  }
   function moonGeo(T) {   // 지구 중심, 황도 좌표, AU
     const d = x => x * Math.PI / 180, sn = x => Math.sin(d(x)), cs = x => Math.cos(d(x));
     const lon = 218.32 + 481267.881 * T + 6.29 * sn(134.9 + 477198.85 * T) - 1.27 * sn(259.2 - 413335.38 * T) + 0.66 * sn(235.7 + 890534.23 * T)
@@ -379,7 +388,7 @@ let si = 2;
     const time = viewer.clock.currentTime, jd = time.dayNumber + time.secondsOfDay / 86400, T = (jd - 2451545) / 36525;
     for (const o of planetObjs) { const h = helio(o.p.el, o.p.rt, T); const v = ecl2eq(h[0], h[1], h[2]); o.dot.position.copy(v); o.ball.position.copy(v); o.lab.pos.copy(v); if (o.p.name === "지구") earthPos = v; }
     { const m = moonGeo(T), v = earthPos.clone().add(ecl2eq(m[0], m[1], m[2])); moonBall.position.copy(v); moonDot.position.copy(v); moonLab.pos.copy(v); moonDot.visible = !realScale && logD < -4.6; }
-    updateSats(jd);
+    updateSats(jd); moonOrbit(jd); moonOrb.position.copy(earthPos);
     for (const p of PROBES) {
       const d = Math.max(1, p.d0 + (jd - p.jd0) / 365.25 * p.v), v = p.dir.clone().multiplyScalar(d);
       p.dot.position.copy(v); p.lab.pos.copy(v);
@@ -1844,12 +1853,12 @@ let si = 2;
 <div id="solT"><button id="sB">⏪</button><button id="sF">⏩</button><span id="solLab"></span></div>
 <script>
 {
-  const SP = [[-31557600, "1초에 1년 ←"], [-2592000, "1초에 30일 ←"], [1, "실제 시간"], [2592000, "1초에 30일 →"], [31557600, "1초에 1년 →"]];
+  const SP = [[-31557600, "1초에 1년 ←"], [-2592000, "1초에 30일 ←"], [-604800, "1초에 1주 ←"], [-86400, "1초에 1일 ←"], [-3600, "1초에 1시간 ←"], [1, "실제 시간"], [3600, "1초에 1시간 →"], [86400, "1초에 1일 →"], [604800, "1초에 1주 →"], [2592000, "1초에 30일 →"], [31557600, "1초에 1년 →"]];
   const show = () => { const d = new Date((viewer.clock.jd - 2440587.5) * 86400000); $("solLab").textContent = `태양계 시간 ${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()} · ${SP[si][1]}`; };
   $("sB").onclick = () => { si = Math.max(0, si - 1); viewer.clock.mult = SP[si][0]; };
   $("sF").onclick = () => { si = Math.min(SP.length - 1, si + 1); viewer.clock.mult = SP[si][0]; };
   setInterval(show, 250);
-  window.__solNow = () => { si = 2; viewer.clock.mult = 1; viewer.clock.jd = Date.now() / 86400000 + 2440587.5; show(); };
+  window.__solNow = () => { si = 5; viewer.clock.mult = 1; viewer.clock.jd = Date.now() / 86400000 + 2440587.5; show(); };
 }
 </script>
 
