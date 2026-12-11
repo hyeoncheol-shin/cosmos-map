@@ -870,7 +870,7 @@ let si = 2;
     }
     if (window.__placeCard) window.__placeCard();
     if (inXR || labels.some(o => o._spr && o._spr.visible)) vrLabels();
-    if (inXR && (hudSp.visible || vrPanel.visible || lasers.size)) { renderer.autoClear = true; renderer.autoClearColor = xrFirst; renderer.autoClearDepth = true; renderer.render(hud, xrCam); renderer.autoClear = false; renderer.autoClearColor = true; xrFirst = false; }
+    if (inXR && (hudSp.visible || vrPanel.visible || vrMenu.visible || lasers.size)) { renderer.autoClear = true; renderer.autoClearColor = xrFirst; renderer.autoClearDepth = true; renderer.render(hud, xrCam); renderer.autoClear = false; renderer.autoClearColor = true; xrFirst = false; }
     // 크기 눈금
     const width = 2 * D * Math.tan(cam.fov * Math.PI / 360) * W / H;
     const fmt = n => n.toLocaleString("ko-KR", { maximumFractionDigits: n < 10 ? 1 : 0 });
@@ -1334,19 +1334,78 @@ let si = 2;
     let ln = lasers.get(src);
     if (!ln) { ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]), laserMat); hud.add(ln); lasers.set(src, ln); }
     ln.position.copy(origin); ln.quaternion.set(q.x, q.y, q.z, q.w); ln.scale.setScalar(4); ln.visible = true;
-    const o = vrPick(origin, dir);
+    const mh = vrMenu.visible ? menuHit(origin, dir) : null;
+    src._onMenu = !!mh;
+    if (mh) { ln.scale.setScalar(Math.max(0.05, origin.distanceTo(mh.p))); if (mh.i >= 0) menuHoverNew = mh.i; }
+    const o = mh ? null : vrPick(origin, dir);
     if (o !== hoverO) { if (hoverO && hoverO._spr) hoverO._spr.material.color.set(0xffffff); hoverO = o; if (o && o._spr) o._spr.material.color.set(0xffe27a); }
     // 트리거 '톡' (0.3초 안에 떼기) = 고르기
     const st = src._tap || (src._tap = {});
     const down = tv > 0.5;
-    if (down && !st.down) { st.down = true; st.t = performance.now(); st.o = o; }
+    if (down && !st.down) { st.down = true; st.t = performance.now(); st.o = o; st.m = mh ? mh.i : (vrMenu.visible ? -9 : null); }
     if (!down && st.down) {
       st.down = false;
-      if (performance.now() - st.t < 300) { if (st.o) openVrPanel(st.o); else if (vrPanel.visible) closeVrPanel(); }
+      if (performance.now() - st.t < 300) {
+        if (st.m != null) { if (st.m >= 0) menuDo(st.m); else if (st.m === -9) closeVrMenu(); }
+        else if (st.o) openVrPanel(st.o); else if (vrPanel.visible) closeVrPanel();
+      }
     }
     return o;
   }
-  const VR_HELP = "이름을 가리키고 트리거 톡: 사진·설명 · 트리거 꾹: 날기\n왼쪽 스틱: 확대 · 오른쪽 스틱: 돌리기 · 스틱 누르기: 🏠 태양계 / 다음 곳";
+  // ===== VR 메뉴판: 왼손 Y 버튼으로 열고, 레이저로 가리키고 트리거 톡 =====
+  const menuCv = document.createElement("canvas"); menuCv.width = 1024; menuCv.height = 1024;
+  const vrMenu = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(menuCv), transparent: true, depthTest: false }));
+  vrMenu.visible = false; vrMenu.renderOrder = 5; hud.add(vrMenu); hudSp.renderOrder = 10;
+  let menuItems = [], menuHover = -1, menuHoverNew = -1, menuH = 1000;
+  const menuRc = new THREE.Raycaster();
+  function vrTime(d) {
+    const solarT = logD < 0.5 && $("sF"), lab = () => ($(solarT ? "solLab" : "cosTimeLab") || {}).textContent || "";
+    if (d === 0) { if (solarT && window.__solNow) window.__solNow(); $("cgNow").click(); }
+    else $(d > 0 ? (solarT ? "sF" : "cgFwd") : (solarT ? "sB" : "cgBack")).click();
+    setTimeout(() => vrToast((d > 0 ? "⏩ " : d < 0 ? "⏪ " : "⏺ 지금 · ") + lab()), 300);
+  }
+  function buildMenu() {
+    menuItems = []; let y = 20;
+    const sec = t => { menuItems.push({ h: t, y }); y += 58; };
+    const row = arr => { arr.forEach((it, i) => { if (i && i % 4 === 0) y += 74; it.x = 14 + (i % 4) * 250; it.y = y; it.w = 242; it.h = 66; menuItems.push(it); }); y += 84; };
+    sec("🧭 이동");
+    row([...document.querySelectorAll("#cosGo [data-lv]")].map(b => ({ t: b.textContent.trim(), close: true, run: () => { b.click(); vrToast(b.textContent.trim() + "(으)로 이동"); } })));
+    sec("⚙ 보기");
+    row([...document.querySelectorAll("#cosOpt button")].map(b => ({ t: b.textContent.trim(), tog: b, run: () => b.click() })));
+    sec("⏱ 시간");
+    row([{ t: "⏪ 뒤로", run: () => vrTime(-1) }, { t: "⏺ 지금", run: () => vrTime(0) }, { t: "⏩ 앞으로", run: () => vrTime(1) }, { t: "✕ 닫기", close: true, run: () => {} }]);
+    menuH = y;
+  }
+  function drawMenu() {
+    const g = menuCv.getContext("2d"), F = "'Apple SD Gothic Neo','Noto Sans KR',sans-serif";
+    g.clearRect(0, 0, 1024, 1024);
+    g.fillStyle = "rgba(14,16,24,.93)"; g.beginPath(); g.roundRect ? g.roundRect(0, 0, 1024, menuH, 30) : g.rect(0, 0, 1024, menuH); g.fill();
+    g.textBaseline = "middle";
+    menuItems.forEach((it, i) => {
+      if (it.h) { g.fillStyle = "#9fb4d8"; g.font = "700 34px " + F; g.textAlign = "left"; g.fillText(it.h, 24, it.y + 28); return; }
+      const on = it.tog && it.tog.classList.contains("on");
+      g.fillStyle = i === menuHover ? "rgba(255,226,122,.9)" : on ? "rgba(127,119,221,.9)" : "rgba(44,48,62,.95)";
+      g.beginPath(); g.roundRect ? g.roundRect(it.x, it.y, it.w, it.h, 16) : g.rect(it.x, it.y, it.w, it.h); g.fill();
+      let fs = 30; g.font = "600 " + fs + "px " + F; while (fs > 18 && g.measureText(it.t).width > it.w - 20) { fs -= 2; g.font = "600 " + fs + "px " + F; }
+      g.fillStyle = i === menuHover ? "#111" : "#fff"; g.textAlign = "center";
+      g.fillText((it.tog ? (on ? "● " : "○ ") : "") + it.t, it.x + it.w / 2, it.y + it.h / 2 + 1);
+    });
+    vrMenu.material.map.needsUpdate = true;
+  }
+  function openVrMenu() {
+    closeVrPanel(); buildMenu(); menuHover = -1; drawMenu();
+    const xc = renderer.xr.getCamera(), hp = new THREE.Vector3().setFromMatrixPosition(xc.matrixWorld), f = new THREE.Vector3(); xc.getWorldDirection(f); f.y = 0; f.normalize();
+    vrMenu.position.copy(hp).addScaledVector(f, 1.1).add(new THREE.Vector3(0, -0.2, 0)); vrMenu.lookAt(hp.x, vrMenu.position.y, hp.z);
+    vrMenu.visible = true; vrMenu.updateMatrixWorld(true);
+  }
+  function closeVrMenu() { vrMenu.visible = false; menuHover = -1; }
+  function menuHit(origin, dir) {
+    menuRc.set(origin, dir); const h = menuRc.intersectObject(vrMenu)[0]; if (!h || !h.uv) return null;
+    const px = h.uv.x * 1024, py = (1 - h.uv.y) * 1024; if (py > menuH) return null;
+    return { p: h.point, i: menuItems.findIndex(it => it.run && px >= it.x && px <= it.x + it.w && py >= it.y && py <= it.y + it.h) };
+  }
+  function menuDo(i) { const it = menuItems[i]; if (!it) return; it.run(); if (it.close) closeVrMenu(); else setTimeout(drawMenu, 60); }
+  const VR_HELP = "왼손 Y 버튼: 📋 메뉴 (이동·보기·시간)\n이름을 가리키고 트리거 톡: 사진·설명 · 트리거 꾹: 날기\n왼쪽 스틱: 확대 · 오른쪽 스틱: 돌리기 · 스틱 누르기: 🏠 태양계 / 다음 곳";
   const onOff = id => $(id).classList.contains("on") ? "켬" : "끔";
   // 컨트롤러: 스틱은 돌리기·확대, 버튼은 옵션 (A/B 오른손, X/Y 왼손)
   const vrPrev = new Map();
@@ -1358,12 +1417,13 @@ let si = 2;
   function vrInput() {
     const ss = renderer.xr.getSession(); if (!ss) return;
     if (hudSp.visible && performance.now() > hudT) hudSp.visible = false;
+    menuHoverNew = -1;
     for (const src of ss.inputSources) {
       const gp = src.gamepad; if (!gp) continue;
       const prev = vrPrev.get(src) || [], pressed = i => gp.buttons[i] && gp.buttons[i].pressed && !prev[i];
       const right = src.handedness !== "left";
       if (pressed(4)) { if (right) { $("cName").click(); vrToast("이름 " + onOff("cName")); } else { $("cOrbit").click(); vrToast("궤도 " + onOff("cOrbit")); } }
-      if (pressed(5)) { if (right) { $("cLine").click(); vrToast("보조선 " + onOff("cLine")); } else { $("cCon").click(); vrToast("별자리 " + onOff("cCon")); } }
+      if (pressed(5)) { if (right) { $("cLine").click(); vrToast("보조선 " + onOff("cLine")); } else { if (vrMenu.visible) closeVrMenu(); else openVrMenu(); } }
       // 스틱 누르기로 바로 이동: 왼쪽 = 집(태양계), 오른쪽 = 누를 때마다 다음 곳으로
       if (pressed(3)) {
         if (!right) vrGo(0);
@@ -1380,7 +1440,7 @@ let si = 2;
       const fr0 = renderer.xr.getFrame && renderer.xr.getFrame(), rs0 = renderer.xr.getReferenceSpace();
       const pose0 = fr0 && rs0 && src.targetRaySpace ? fr0.getPose(src.targetRaySpace, rs0) : null;
       if (pose0) vrPointer(src, pose0, tv);
-      const holding = src._tap && src._tap.down && performance.now() - src._tap.t > 300;   // 꾹 누르고 있을 때만 날아요 (톡은 고르기)
+      const holding = src._tap && src._tap.down && performance.now() - src._tap.t > 300 && !src._onMenu && src._tap.m == null;   // 꾹 누르고 있을 때만 날아요 (톡은 고르기)
       if (tv > 0.1 && holding && pose0) {
         const pose = pose0;
         {
@@ -1399,6 +1459,7 @@ let si = 2;
       }
       else { yaw -= dz(x) * 0.03; pitch = Math.max(-1.55, Math.min(1.55, pitch - dz(y) * 0.03)); }                                       // 오른쪽 스틱: 돌리기
     }
+    if (menuHoverNew !== menuHover) { menuHover = menuHoverNew; if (vrMenu.visible) drawMenu(); }
   }
   // VR 기기(퀘스트 등)에서는 오른쪽 아래에 늘 'VR로 보기' 버튼이 떠요 (빅뱅 중에도)
   {
@@ -1421,7 +1482,7 @@ let si = 2;
         vrOn = false; $("cVR").classList.remove("on"); $("cVR").textContent = "🥽 VR로 보기";
         renderer.setAnimationLoop(null); renderer.xr.enabled = false; vrRestore();
         for (const o of labels) if (o._spr) o._spr.visible = false;
-        closeVrPanel(); for (const l of lasers.values()) l.visible = false;
+        closeVrPanel(); closeVrMenu(); for (const l of lasers.values()) l.visible = false;
         requestAnimationFrame(frame);
       });
     } catch (e) { toast("VR을 시작할 수 없어요: " + (e.message || e), 4000); }
