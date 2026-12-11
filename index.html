@@ -1389,10 +1389,7 @@ let si = 2;
       if (gp.axes.length < 4) continue;
       const x = gp.axes[2], y = gp.axes[3], dz = v => Math.abs(v) < 0.15 ? 0 : v;
       if (src.handedness === "left") {
-        if (dz(y)) {   // 확대·축소는 '내 눈 위치'를 기준으로: 날아온 자리에서 그대로 커지고 작아져요
-          const D0 = Math.pow(10, logD); logD = Math.min(11.3, Math.max(MIN_LOG, logD + dz(y) * 0.03)); targetLogD = null;
-          const D1 = Math.pow(10, logD); flyOff.addScaledVector(dirV(), D0 - D1); flySm.addScaledVector(dirV(), D0 - D1);
-        }
+        if (dz(y)) { logD = Math.min(11.3, Math.max(MIN_LOG, logD + dz(y) * 0.03)); targetLogD = null; }   // 확대·축소: 눈앞의 중심(날아온 곳)을 기준으로
       }   // 왼쪽 스틱: 확대·축소
       else if (vrPanel.visible && panelAlbum && panelAlbum.length > 1 && Math.abs(x) > 0.6) {
         if (performance.now() > panelFlipT) { panelIdx = (panelIdx + (x > 0 ? 1 : -1) + panelAlbum.length) % panelAlbum.length; showPanelPhoto(); panelFlipT = performance.now() + 450; }
