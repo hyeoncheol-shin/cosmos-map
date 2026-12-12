@@ -315,6 +315,9 @@ let si = 5;
     }
     const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: p.col, transparent: true, opacity: 0.45 }));
     line.userData.orbit = true; L.solar.s.add(line);
+    // 가까이서 볼 때 쓰는 짧고 촘촘한 궤도 조각 (행성 바로 앞뒤만)
+    const arc = new THREE.Line(new THREE.BufferGeometry().setFromPoints(new Array(129).fill(0).map(() => new THREE.Vector3())), new THREE.LineBasicMaterial({ color: p.col, transparent: true, opacity: 0 }));
+    arc.userData.orbit = true; arc.frustumCulled = false; L.solar.s.add(arc); p.line = line; p.arc = arc; p.lineT = -99;
     const dot = points([0, 0, 0], null, p.name === "지구" ? 7 : 6, 1); dot.material.color.set(p.col); dot.material.blending = THREE.NormalBlending;
     // 실제 크기의 공 (태양 빛을 받아 반쪽만 밝아요)
     const ball = new THREE.Mesh(new THREE.SphereGeometry(RADIUS[p.name] * KM_AU, 48, 24), new THREE.MeshLambertMaterial({ color: p.name === "지구" ? 0x3a7ee0 : p.col }));
@@ -367,7 +370,7 @@ let si = 5;
   let moonOrbJd = -1e9;
   function moonOrbit(jd) {
     if (Math.abs(jd - moonOrbJd) < 1) return; moonOrbJd = jd;
-    const pts = []; for (let i = 0; i <= 120; i++) { const m = moonGeo((jd + i / 120 * 27.32 - 2451545) / 36525); pts.push(ecl2eq(m[0], m[1], m[2])); }
+    const pts = []; for (let i = 0; i <= 720; i++) { const m = moonGeo((jd - 1.5 + i / 720 * 27.32 - 2451545) / 36525); pts.push(ecl2eq(m[0], m[1], m[2])); }
     moonOrb.geometry.setFromPoints(pts);
   }
   function moonGeo(T) {   // 지구 중심, 황도 좌표, AU
@@ -397,7 +400,7 @@ let si = 5;
   ].map(([n, pl, rk, ak, per, col], i) => {
     const ball = new THREE.Mesh(new THREE.SphereGeometry(rk * KM_AU, 24, 12), new THREE.MeshLambertMaterial({ color: col }));
     L.solar.s.add(ball);
-    const a = ak * KM_AU, pts = []; for (let j = 0; j <= 96; j++) { const t = j / 96 * Math.PI * 2; pts.push(new THREE.Vector3(a * Math.cos(t), 0, a * Math.sin(t))); }
+    const a = ak * KM_AU, pts = []; for (let j = 0; j <= 360; j++) { const t = j / 360 * Math.PI * 2; pts.push(new THREE.Vector3(a * Math.cos(t), 0, a * Math.sin(t))); }
     const orb = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x8fa6c8, transparent: true, opacity: 0.35 }));
     orb.userData.orbit = true; L.solar.s.add(orb);
     const big = ak > 1e6 ? -5.3 : ak > 3e5 ? -5.8 : ak > 5e4 ? -6.2 : -7.2;   // 궤도가 화면에 들어올 만큼 가까이 가면 이름이 보여요
@@ -414,7 +417,7 @@ let si = 5;
     const ball = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: col, flatShading: rk < 200 }));
     L.solar.s.add(ball);
     const el = [a, e, i, L0, om + w, om], rt = [0, 0, 0, nd * 36525, 0, 0];
-    const pts = []; for (let k = 0; k <= 180; k++) { const T = (2451545 + k / 180 * 360 / nd - 2451545) / 36525; const h = helio(el, rt, T); pts.push(ecl2eq(h[0], h[1], h[2])); }
+    const pts = []; for (let k = 0; k <= 1024; k++) { const T = (k / 1024 * 360 / nd) / 36525; const h = helio(el, rt, T); pts.push(ecl2eq(h[0], h[1], h[2])); }
     const orb = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x9a9384, transparent: true, opacity: 0.3 }));
     orb.userData.orbit = true; L.solar.s.add(orb);
     return { n, rk, el, rt, ball, lab: lab("solar", n, new THREE.Vector3(), "", rk > 200 ? -2.6 : -3.4) };
@@ -490,11 +493,35 @@ let si = 5;
     }
   }
 
+  // 궤도 선을 "지금"의 궤도 요소로 그려요. 궤도 요소는 아주 천천히 바뀌어요 (세기마다 조금씩)
+  const ellPt = (el, E) => {
+    const [a, e, I, , w, O] = el, om = (w - O) * Math.PI / 180, Or = O * Math.PI / 180, Ir = I * Math.PI / 180;
+    const xp = a * (Math.cos(E) - e), yp = a * Math.sqrt(1 - e * e) * Math.sin(E);
+    const co = Math.cos(om), so = Math.sin(om), cO = Math.cos(Or), sO = Math.sin(Or), cI = Math.cos(Ir), sI = Math.sin(Ir);
+    return ecl2eq((co * cO - so * sO * cI) * xp + (-so * cO - co * sO * cI) * yp, (co * sO + so * cO * cI) * xp + (-so * sO + co * cO * cI) * yp, (so * sI) * xp + (co * sI) * yp);
+  };
+  function updateOrbitLines(T) {
+    const near = logD < -6.5;
+    for (const o of planetObjs) {
+      const p = o.p, el = p.el.map((v, i) => v + p.rt[i] * T);
+      if (Math.abs(T - p.lineT) > 0.02) {   // 2년마다 전체 궤도를 2048점으로 다시 그려요
+        p.lineT = T; const pts = []; for (let i = 0; i <= 2048; i++) pts.push(ellPt(el, i / 2048 * Math.PI * 2));
+        p.line.geometry.dispose(); p.line.geometry = new THREE.BufferGeometry().setFromPoints(pts);
+      }
+      p.line.material.opacity = near ? 0 : 0.45; p.arc.material.opacity = near ? 0.6 : 0;
+      if (near) {   // 행성 앞뒤 ±0.03 라디안을 128조각으로: 선이 행성 한가운데를 정확히 지나가요
+        const M = ((el[3] - el[4]) % 360 + 360) % 360 * Math.PI / 180; let E = M; for (let k = 0; k < 15; k++) E -= (E - el[1] * Math.sin(E) - M) / (1 - el[1] * Math.cos(E));
+        const pa = p.arc.geometry.attributes.position;
+        for (let k = 0; k <= 128; k++) { const v = ellPt(el, E + (k / 64 - 1) * 0.03); pa.setXYZ(k, v.x, v.y, v.z); }
+        pa.needsUpdate = true;
+      }
+    }
+  }
   function updateSolar() {
     const time = viewer.clock.currentTime, jd = time.dayNumber + time.secondsOfDay / 86400, T = (jd - 2451545) / 36525;
     for (const o of planetObjs) { const h = helio(o.p.el, o.p.rt, T); const v = ecl2eq(h[0], h[1], h[2]); o.dot.position.copy(v); o.ball.position.copy(v); o.lab.pos.copy(v); if (o.p.name === "지구") earthPos = v; }
     { const m = moonGeo(T), v = earthPos.clone().add(ecl2eq(m[0], m[1], m[2])); moonBall.position.copy(v); moonDot.position.copy(v); moonLab.pos.copy(v); moonDot.visible = !realScale && logD < -4.6; }
-    updateSats(jd); updateAsts(T); moonOrbit(jd); moonOrb.position.copy(earthPos);
+    updateSats(jd); updateAsts(T); moonOrbit(jd); updateOrbitLines(T); moonOrb.position.copy(earthPos);
     for (const p of PROBES) {
       const d = Math.max(1, p.d0 + (jd - p.jd0) / 365.25 * p.v), v = p.dir.clone().multiplyScalar(d);
       p.dot.position.copy(v); p.lab.pos.copy(v);
