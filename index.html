@@ -170,12 +170,15 @@ let si = 5;
       <button data-lv="-6.8" data-focus="earth">🌍🌙 지구와 달</button>
       <button data-lv="-8.6" data-go="달">🌙 달</button>
       <button data-lv="-8.4" data-go="화성">화성</button>
+      <button data-lv="-7.9" data-go="화성">화성과 위성</button>
       <button data-lv="-7.0" data-go="목성">목성</button>
       <button data-lv="-6.3" data-go="목성">목성과 위성</button>
       <button data-lv="-6.9" data-go="토성">토성</button>
       <button data-lv="-6.3" data-go="토성">토성과 위성</button>
       <button data-lv="-7.5" data-go="천왕성">천왕성</button>
+      <button data-lv="-6.5" data-go="천왕성">천왕성과 위성</button>
       <button data-lv="-7.5" data-go="해왕성">해왕성</button>
+      <button data-lv="-6.7" data-go="해왕성">해왕성과 위성</button>
       <button data-lv="-8.8" data-go="명왕성">명왕성</button>
       <button data-lv="-8.2" data-go="명왕성">명왕성과 카론</button>
       <b>소행성</b>
@@ -292,7 +295,7 @@ let si = 5;
   L.solar.s.add(sunDot);
   const sunGlow = points([0, 0, 0], null, 9, 1); L.solar.s.add(sunGlow);
   // 빛: 태양에서 나와 행성의 낮과 밤을 나눠요
-  L.solar.s.add(new THREE.PointLight(0xffffff, 1.6, 0, 0)); L.solar.s.add(new THREE.AmbientLight(0xffffff, 0.08));
+  L.solar.s.add(new THREE.PointLight(0xffffff, 1.6, 0, 0)); L.solar.s.add(new THREE.AmbientLight(0xffffff, 0.2));   // 밤쪽도 희미하게 보이게 (초승달일 때도 달이 보여요)
   const KM_AU = 1 / 1.496e8;
   const RADIUS = { "수성": 2440, "금성": 6052, "지구": 6371, "화성": 3390, "목성": 69911, "토성": 58232, "천왕성": 25362, "해왕성": 24622, "명왕성": 1188 };
   lab("solar", "태양", new THREE.Vector3(0, 0, 0), "here");
@@ -387,7 +390,9 @@ let si = 5;
     ["테티스", "토성", 531.1, 294619, 1.887802, 0xd8d8d8], ["디오네", "토성", 561.4, 377396, 2.736915, 0xcfcfcf],
     ["레아", "토성", 763.8, 527108, 4.518212, 0xc9c9c9], ["타이탄", "토성", 2574.7, 1221870, 15.945, 0xd9a54a],
     ["이아페투스", "토성", 734.5, 3560820, 79.3215, 0x9c8f7c],
-    ["티타니아", "천왕성", 788.9, 435910, 8.706234, 0xb9b0a6], ["트리톤", "해왕성", 1353.4, 354759, -5.876854, 0xd6c8c0],
+    ["미란다", "천왕성", 235.8, 129390, 1.413479, 0xa8a8a8], ["아리엘", "천왕성", 578.9, 190900, 2.520379, 0xc4c0bb], ["움브리엘", "천왕성", 584.7, 266000, 4.144177, 0x7f7c78],
+    ["티타니아", "천왕성", 788.9, 435910, 8.706234, 0xb9b0a6], ["오베론", "천왕성", 761.4, 583520, 13.463234, 0xa59a8f],
+    ["프로테우스", "해왕성", 210, 117647, 1.122315, 0x8a8580], ["트리톤", "해왕성", 1353.4, 354759, -5.876854, 0xd6c8c0],
     ["카론", "명왕성", 606, 19591, 6.387230, 0xa9a39b]
   ].map(([n, pl, rk, ak, per, col], i) => {
     const ball = new THREE.Mesh(new THREE.SphereGeometry(rk * KM_AU, 24, 12), new THREE.MeshLambertMaterial({ color: col }));
@@ -1553,7 +1558,7 @@ let si = 5;
     const g = menuCv.getContext("2d"), F = "'Apple SD Gothic Neo','Noto Sans KR',sans-serif";
     g.clearRect(0, 0, 1024, 1280);
     g.fillStyle = "rgba(14,16,24,.93)"; g.beginPath(); g.roundRect ? g.roundRect(0, 0, 1024, menuH, 30) : g.rect(0, 0, 1024, menuH); g.fill();
-    g.textBaseline = "middle"; g.fillStyle = "#6f7f9c"; g.font = "400 24px sans-serif"; g.textAlign = "right"; g.fillText("메뉴 v5", 1000, 48);
+    g.textBaseline = "middle"; g.fillStyle = "#6f7f9c"; g.font = "400 24px sans-serif"; g.textAlign = "right"; g.fillText("메뉴 v6", 1000, 48);
     menuItems.forEach((it, i) => {
       if (it.hd) { g.fillStyle = "#9fb4d8"; g.font = "700 34px " + F; g.textAlign = "left"; g.fillText(it.hd, 24, it.y + 28); return; }
       const on = it.tog && it.tog.classList.contains("on");
@@ -1582,7 +1587,7 @@ let si = 5;
   const onOff = id => $(id).classList.contains("on") ? "켬" : "끔";
   // 컨트롤러: 스틱은 돌리기·확대, 버튼은 옵션 (A/B 오른손, X/Y 왼손)
   const vrPrev = new Map();
-  const VR_STOPS = [["🏠 태양계", -3.3], ["수성", -8.5, "수성"], ["금성", -8.1, "금성"], ["🌍 지구", -8.1, "지구"], ["🌍🌙 지구와 달", -6.8, "지구"], ["화성", -8.4, "화성"], ["🪐 목성과 위성", -6.3, "목성"], ["🪐 토성과 위성", -6.3, "토성"], ["천왕성", -7.5, "천왕성"], ["해왕성", -7.5, "해왕성"], ["명왕성", -8.8, "명왕성"], ["⭐ 가까운 별", 1.3], ["🌀 우리은하", 5.1], ["🌀 안드로메다은하", 6.3, "안드로메다은하"], ["🕸 우주 거대구조", 9.3], ["🌌 관측 가능한 우주", 11.1]];
+  const VR_STOPS = [["🏠 태양계", -3.3], ["수성", -8.5, "수성"], ["금성", -8.1, "금성"], ["🌍 지구", -8.1, "지구"], ["🌍🌙 지구와 달", -6.8, "지구"], ["화성", -8.4, "화성"], ["화성과 위성", -7.9, "화성"], ["목성", -7.0, "목성"], ["🪐 목성과 위성", -6.3, "목성"], ["토성", -6.9, "토성"], ["🪐 토성과 위성", -6.3, "토성"], ["천왕성", -7.5, "천왕성"], ["천왕성과 위성", -6.5, "천왕성"], ["해왕성", -7.5, "해왕성"], ["해왕성과 위성", -6.7, "해왕성"], ["명왕성", -8.8, "명왕성"], ["명왕성과 카론", -8.2, "명왕성"], ["⭐ 가까운 별", 1.3], ["🌀 우리은하", 5.1], ["🌀 안드로메다은하", 6.3, "안드로메다은하"], ["🕸 우주 거대구조", 9.3], ["🌌 관측 가능한 우주", 11.1]];
   let vrStop = 0;
   function vrGo(i) { vrStop = i; focus = VR_STOPS[i][2] ? (VR_STOPS[i][2] === "지구" ? earthLab() : labels.find(o => plain(o.full || o.el.textContent).startsWith(VR_STOPS[i][2])) || null) : null; flyOff.set(0, 0, 0); targetLogD = VR_STOPS[i][1]; vrToast(VR_STOPS[i][0] + "(으)로 이동"); }
   let vrDbg = 0;   // 오른손 트리거로 바꾸는 진단 단계: 0 보통 · 1 글자판 끔 · 2 선·구 끔 · 3 모든 그림 끔
@@ -1945,11 +1950,11 @@ let si = 5;
     toast(b.textContent.replace(/^[^가-힣A-Za-z]+/, "") + "(으)로 가요", 1600);
   });
   // 행성 차례로: 누를 때마다 수성 → 금성 → … → 명왕성
-  const TOUR = ["수성", "금성", "지구", "화성", "목성", "토성", "천왕성", "해왕성", "명왕성"];
+  const TOUR = ["수성", "금성", "🌍 지구", "🌍🌙 지구와 달", "화성", "화성과 위성", "목성", "목성과 위성", "토성", "토성과 위성", "천왕성", "천왕성과 위성", "해왕성", "해왕성과 위성", "명왕성", "명왕성과 카론"];
   let tourI = -1;
   window.__tourNext = () => {
     tourI = (tourI + 1) % TOUR.length; const n = TOUR[tourI];
-    const b = [...document.querySelectorAll("#cosGo [data-lv]")].find(x => n === "지구" ? x.dataset.focus === "earth" : x.dataset.go === n);
+    const b = [...document.querySelectorAll("#cosGo [data-lv]")].find(x => x.textContent.trim() === n);
     if (b) b.click(); return `${tourI + 1}/${TOUR.length} ${n}`;
   };
   document.querySelector("#cosGo [data-tour]").onclick = () => { const t = window.__tourNext(); toast("▶ " + t, 1600); };
