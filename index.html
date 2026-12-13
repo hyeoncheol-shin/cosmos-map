@@ -190,6 +190,7 @@ let si = 5;
       <button data-lv="-8.8" data-go="명왕성">명왕성</button>
       <button data-lv="-8.2" data-go="명왕성">명왕성과 카론</button>
       <b>소행성</b>
+      <button data-lv="-3.75">소행성대 전체</button>
       <button data-lv="-9.1" data-go="세레스">세레스</button>
       <button data-lv="-9.4" data-go="베스타">베스타</button>
       <button data-lv="-9.4" data-go="팔라스">팔라스</button>
@@ -455,7 +456,44 @@ let si = 5;
     ROCK("베누", 0.245, [1, 0.9, 1], 1.13, 0.204, 6.03, 2.06, 66.2, 102, 2455562.5, 0.824, 0x4d4842, 7),
     ROCK("아포피스", 0.17, [1.4, 0.8, 0.8], 0.922, 0.191, 3.34, 204, 127, 175, 2461200.5, 1.11, 0x7a7266, 8)
   ];
-  function updateAsts(T) { for (const a of ASTS) { const h = helio(a.el, a.rt, T), v = ecl2eq(h[0], h[1], h[2]); a.ball.position.copy(v); a.lab.pos.copy(v); } }
+  // ===== 소행성대(화성~목성 사이)와 목성 트로이 소행성 =====
+  // 실제 소행성 하나하나가 아니라, 실제 분포(거리·기울기·커크우드 틈)를 따라 뿌린 3,000개 + 700개의 모형이에요. 각자 케플러 법칙대로 돌아요
+  const BELT = (() => {
+    const rnd = mulberry(4242), els = [], gauss = () => { let u = 0; for (let k = 0; k < 6; k++) u += rnd(); return u - 3; };
+    const gaps = [[2.47, 2.53], [2.80, 2.84], [2.94, 2.98]];   // 목성 때문에 비어 있는 커크우드 틈
+    for (let k = 0; k < 3000; k++) {
+      let a; do { a = 2.1 + rnd() * 1.25; } while (gaps.some(([x, y]) => a > x && a < y) || (a < 2.25 && rnd() < 0.6) || (a > 3.15 && rnd() < 0.6));
+      els.push({ a, e: rnd() * rnd() * 0.3, i: Math.abs(gauss()) * 7, L: rnd() * 360, w: rnd() * 360, O: rnd() * 360, n: 0.9856076686 / Math.pow(a, 1.5), tro: 0 });
+    }
+    for (let k = 0; k < 700; k++) {   // 트로이: 목성보다 60° 앞(L4)과 뒤(L5)
+      const side = k % 2 ? 60 : -60;
+      els.push({ a: 5.2 + gauss() * 0.05, e: rnd() * 0.12, i: Math.abs(gauss()) * 9, L: side + gauss() * 9, w: rnd() * 360, O: rnd() * 360, n: 0, tro: 1 });
+    }
+    const pos = new Float32Array(els.length * 3), g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    const col = new Float32Array(els.length * 3); els.forEach((o, k) => { const c = o.tro ? [0.78, 0.7, 0.55] : [0.62, 0.6, 0.56]; col.set(c, k * 3); });
+    g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    const m = ptsMat(1.8, 0xffffff, 0.75); m.vertexColors = true;
+    const pts = new THREE.Points(g, m); pts.frustumCulled = false; L.solar.s.add(pts);
+    return { els, pos, g, labB: lab("solar", "소행성대 (화성과 목성 사이 · 분포 모형)", ecl2eq(0, 2.75, 0), "model", -1.6),
+      lab4: lab("solar", "트로이 소행성 (목성 앞 60°)", new THREE.Vector3(), "model", -1.4), lab5: lab("solar", "트로이 소행성 (목성 뒤 60°)", new THREE.Vector3(), "model", -1.4) };
+  })();
+  const JUP = () => PLN.find(p => p.name === "목성");
+  function updateBelt(T) {
+    const d = T * 36525, jp = JUP(), jL = jp.el[3] + jp.rt[3] * T, D = Math.PI / 180;
+    BELT.els.forEach((o, k) => {
+      const L = o.tro ? jL + o.L : o.L + o.n * d, M = ((L - o.w) % 360 + 360) % 360 * D;
+      let E = M; for (let q = 0; q < 6; q++) E -= (E - o.e * Math.sin(E) - M) / (1 - o.e * Math.cos(E));
+      const xp = o.a * (Math.cos(E) - o.e), yp = o.a * Math.sqrt(1 - o.e * o.e) * Math.sin(E);
+      const om = (o.w - o.O) * D, Or = o.O * D, Ir = o.i * D, co = Math.cos(om), so = Math.sin(om), cO = Math.cos(Or), sO = Math.sin(Or), cI = Math.cos(Ir), sI = Math.sin(Ir);
+      const x = (co * cO - so * sO * cI) * xp + (-so * cO - co * sO * cI) * yp, y = (co * sO + so * cO * cI) * xp + (-so * sO + co * cO * cI) * yp, z = (so * sI) * xp + (co * sI) * yp;
+      const v = ecl2eq(x, y, z); BELT.pos[k * 3] = v.x; BELT.pos[k * 3 + 1] = v.y; BELT.pos[k * 3 + 2] = v.z;
+    });
+    BELT.g.attributes.position.needsUpdate = true;
+    const t4 = (jL + 60) * D, t5 = (jL - 60) * D;
+    BELT.lab4.pos.copy(ecl2eq(5.2 * Math.cos(t4), 5.2 * Math.sin(t4), 0)); BELT.lab5.pos.copy(ecl2eq(5.2 * Math.cos(t5), 5.2 * Math.sin(t5), 0));
+  }
+  function updateAsts(T) { updateBelt(T); for (const a of ASTS) { const h = helio(a.el, a.rt, T), v = ecl2eq(h[0], h[1], h[2]); a.ball.position.copy(v); a.lab.pos.copy(v); } }
 
   // ===== 우주망원경 모양 (실제 크기, 멀리서는 잘 보이게 키워요) =====
   const M_AU = KM_AU / 1000;
