@@ -144,6 +144,7 @@ let si = 5;
     <button id="cBB">💥 빅뱅부터</button>
     <button id="cOptB">⚙ 보기</button>
     <button id="cSrc">ⓘ 출처</button>
+    <button id="cBack" title="되돌리기 (Backspace 또는 Z)">↩</button>
     <button id="cGoB">🧭 이동</button>
     <div id="cosGo">
       <b>우주</b>
@@ -1074,6 +1075,37 @@ let si = 5;
     flyOff.addScaledVector(f.pos.clone().sub(base), L[f.layer].unit); flySm.copy(flyOff);
     for (const k in tgtCurs) delete tgtCurs[k];
   }
+  // ===== 되돌리기: 이동·확대하기 전의 모습을 30개까지 기억해요 =====
+  const hist = []; let histT = 0;
+  function pushView(soft) {
+    const now = performance.now(); if (soft && now - histT < 1500) { histT = now; return; } histT = now;
+    const last = hist[hist.length - 1];
+    if (last && last.focus === focus && Math.abs(last.logD - logD) < 0.05 && last.fly.distanceTo(flyOff) < 10 ** logD * 0.05) return;
+    hist.push({ logD, focus, fly: flyOff.clone(), yaw, pitch }); if (hist.length > 30) hist.shift();
+  }
+  function backView() {
+    const v = hist.pop(); if (!v) return false;
+    focus = v.focus; flyOff.copy(v.fly); targetLogD = v.logD; yaw = v.yaw; pitch = v.pitch; histT = performance.now();
+    return true;
+  }
+  window.__back = () => { const ok = backView(); return ok ? "↩ 되돌렸어요 (남은 " + hist.length + "번)" : "↩ 더 되돌릴 곳이 없어요"; };
+  // ===== 가까이 가기: 고른 천체가 화면에 크게 보이는 거리까지 날아가요 =====
+  function realR(o) {   // 실제 반지름 (AU)
+    const po = planetObjs.find(p => p.lab === o); if (po) return (RADIUS[po.p.name] || 3000) * KM_AU;
+    if (o === moonLab) return 1737 * KM_AU;
+    const m = SATS.find(x => x.lab === o); if (m) return m.ball.geometry.parameters.radius;
+    const a = ASTS.find(x => x.lab === o); if (a) return a.rk * KM_AU;
+    if (o === hubbleLab) return hubbleModel.userData.r;
+    const sc = L2SCOPES.find(x => x.lab === o); if (sc) return sc.model.userData.r;
+    if (o.pos.lengthSq() === 0 && plain(o.full || o.el.textContent).startsWith("태양")) return 696000 * KM_AU;
+    return 0;
+  }
+  function nearLv(o) {
+    if (o.layer === "solar") { const r = realR(o); return r > 0 ? Math.max(MIN_LOG, Math.log10(10 * r * L.solar.unit)) : logD - 1.5; }
+    const sh = L[o.layer].show; return Math.max(sh[1] + 0.15, Math.min(logD - 1.2, sh[2] - 0.3));
+  }
+  function goNear(o) { if (!o) return; pushView(); focus = o; flyOff.set(0, 0, 0); targetLogD = nearLv(o); }
+  window.__goNear = goNear; window.__pushView = () => pushView();
   let logD = -3.0, targetLogD = null, yaw = 0.6, pitch = 0.9, on = false;
   const fade = (x, [a, b, c, d]) => x <= a || x >= d ? 0 : x < b ? (x - a) / (b - a) : x > c ? (d - x) / (d - c) : 1;
   function layerOpacity(obj, op) { obj.traverse(o => { if (o.material) { if (o.material.userData.base === undefined) o.material.userData.base = o.material.opacity; o.material.opacity = o.material.userData.base * op; } }); }
@@ -1178,8 +1210,8 @@ let si = 5;
       mid0 = { x: t.mx, y: t.my }; ang0 = t.ang;
     }
   });
-  let downAt = null;
-  cvs.addEventListener("pointerdown", e => { downAt = ptr.size === 1 ? { x: e.clientX, y: e.clientY } : null; });
+  let downAt = null, lastTapO = null, lastTapT = 0;
+  cvs.addEventListener("pointerdown", e => { pushView(true); downAt = ptr.size === 1 ? { x: e.clientX, y: e.clientY } : null; });
   const up = e => {
     // 살짝 누르기 = 그 천체를 중심으로
     if (document.body.classList.contains("bbOn") || $("cosLabels").style.visibility === "hidden") downAt = null;   // 빅뱅 중이거나 조용한 화면일 때는 고르지 않아요
@@ -1187,6 +1219,9 @@ let si = 5;
       let best = null, bd = 34;
       for (const o of labels) if (o.vis) { const d = Math.hypot(o.sx - e.clientX, o.sy - e.clientY); if (d < bd) { bd = d; best = o; } }
       if (best) {
+        const dbl = lastTapO === best && performance.now() - lastTapT < 450; lastTapO = best; lastTapT = performance.now();
+        if (dbl && !best.el.classList.contains("model") && best.layer !== "sky") { goNear(best); toast("🚀 " + plain(best.full || best.el.textContent).split(" (")[0].split(" · ")[0] + " 가까이", 1500); downAt = null; ptr.delete(e.pointerId); if (ptr.size < 2) { pinch0 = 0; mid0 = null; } return; }
+        if (focus !== best) pushView();
         const isModel = best.el.classList.contains("model");
         const isHome = best.el.classList.contains("here") && best.el.textContent !== "지구";
         if (!isModel && best.layer !== "sky") focus = isHome ? null : best;
@@ -1199,7 +1234,7 @@ let si = 5;
   cvs.addEventListener("pointerup", up); cvs.addEventListener("pointercancel", up);
   // 관성: 손을 떼면 천천히 멈춰요
   setInterval(() => { if (!on || ptr.size) return; yaw += vYaw; pitch = Math.max(-1.55, Math.min(1.55, pitch + vPitch)); vYaw *= 0.92; vPitch *= 0.92; }, 16);
-  cvs.addEventListener("wheel", e => { e.preventDefault(); targetLogD = null; logD = Math.max(MIN_LOG, Math.min(11.3, logD + e.deltaY * 0.002)); }, { passive: false });
+  cvs.addEventListener("wheel", e => { e.preventDefault(); pushView(true); targetLogD = null; logD = Math.max(MIN_LOG, Math.min(11.3, logD + e.deltaY * 0.002)); }, { passive: false });
 
   const earthLab = () => planetObjs.find(o => o.p.name === "지구").lab;
   // 실제 크기 비율 보기 (태양계만): 켜면 점을 없애고 태양·행성을 실제 크기 공으로만 보여 줘요
@@ -1621,7 +1656,8 @@ let si = 5;
       st.down = false;
       if (performance.now() - st.t < 300) {
         if (st.m != null) { if (st.m >= 0) menuDo(st.m); else if (st.m === -9) closeVrMenu(); }
-        else if (st.o) openVrPanel(st.o); else if (vrPanel.visible) closeVrPanel();
+        else if (st.o && st.o === vrLastTap.o && performance.now() - vrLastTap.t < 500) { closeVrPanel(); goNear(st.o); vrToast("🚀 " + plain(st.o.full || st.o.el.textContent).split(" (")[0].split(" · ")[0] + " 가까이"); vrLastTap.o = null; }
+        else if (st.o) { openVrPanel(st.o); vrLastTap.o = st.o; vrLastTap.t = performance.now(); } else if (vrPanel.visible) closeVrPanel();
       }
     }
     return o;
@@ -1647,14 +1683,14 @@ let si = 5;
     sec("⚙ 보기");
     row([...document.querySelectorAll("#cosOpt button")].map(b => ({ t: b.textContent.trim(), tog: b, run: () => b.click() })));
     sec("⏱ 시간");
-    row([{ t: "⏪ 뒤로", run: () => vrTime(-1) }, { t: "⏺ 지금", run: () => vrTime(0) }, { t: "⏩ 앞으로", run: () => vrTime(1) }, { t: "✕ 닫기", close: true, run: () => {} }]);
+    row([{ t: "⏪ 뒤로", run: () => vrTime(-1) }, { t: "⏺ 지금", run: () => vrTime(0) }, { t: "⏩ 앞으로", run: () => vrTime(1) }, { t: "↩ 되돌리기", close: true, run: () => vrToast(window.__back()) }, { t: "✕ 닫기", close: true, run: () => {} }]);
     menuH = y;
   }
   function drawMenu() {
     const g = menuCv.getContext("2d"), F = "'Apple SD Gothic Neo','Noto Sans KR',sans-serif";
     g.clearRect(0, 0, 1024, 1280);
     g.fillStyle = "rgba(14,16,24,.93)"; g.beginPath(); g.roundRect ? g.roundRect(0, 0, 1024, menuH, 30) : g.rect(0, 0, 1024, menuH); g.fill();
-    g.textBaseline = "middle"; g.fillStyle = "#6f7f9c"; g.font = "400 24px sans-serif"; g.textAlign = "right"; g.fillText("메뉴 v6", 1000, 48);
+    g.textBaseline = "middle"; g.fillStyle = "#6f7f9c"; g.font = "400 24px sans-serif"; g.textAlign = "right"; g.fillText("메뉴 v7", 1000, 48);
     menuItems.forEach((it, i) => {
       if (it.hd) { g.fillStyle = "#9fb4d8"; g.font = "700 34px " + F; g.textAlign = "left"; g.fillText(it.hd, 24, it.y + 28); return; }
       const on = it.tog && it.tog.classList.contains("on");
@@ -1679,13 +1715,13 @@ let si = 5;
     return { p: h.point, i: menuItems.findIndex(it => it.run && px >= it.x && px <= it.x + it.w && py >= it.y && py <= it.y + it.h) };
   }
   function menuDo(i) { const it = menuItems[i]; if (!it) return; it.run(); if (it.close) closeVrMenu(); else setTimeout(drawMenu, 60); }
-  const VR_HELP = "왼손 Y 버튼: 📋 메뉴 (이동·보기·시간)\n이름을 가리키고 트리거 톡: 사진·설명 · 트리거 꾹: 날기\n왼쪽 스틱: 확대 · 오른쪽 스틱: 돌리기 · 스틱 누르기: 🏠 태양계 / 다음 곳";
+  const VR_HELP = "왼손 Y: 📋 메뉴 · 오른손 B: ↩ 되돌리기\n이름에 트리거 톡: 사진·설명 · 톡톡(두 번): 🚀 가까이 가기 · 꾹: 날기\n두 손 그립 쥐고 벌리기: 확대 · 왼쪽 스틱: 확대 · 오른쪽 스틱: 돌리기";
   const onOff = id => $(id).classList.contains("on") ? "켬" : "끔";
   // 컨트롤러: 스틱은 돌리기·확대, 버튼은 옵션 (A/B 오른손, X/Y 왼손)
   const vrPrev = new Map();
   const VR_STOPS = [["🏠 태양계", -3.3], ["수성", -8.5, "수성"], ["금성", -8.1, "금성"], ["🌍 지구", -8.1, "지구"], ["🌍🌙 지구와 달", -6.8, "지구"], ["화성", -8.4, "화성"], ["화성과 위성", -7.9, "화성"], ["목성", -7.0, "목성"], ["🪐 목성과 위성", -6.3, "목성"], ["토성", -6.9, "토성"], ["🪐 토성과 위성", -6.3, "토성"], ["천왕성", -7.5, "천왕성"], ["천왕성과 위성", -6.5, "천왕성"], ["해왕성", -7.5, "해왕성"], ["해왕성과 위성", -6.7, "해왕성"], ["명왕성", -8.8, "명왕성"], ["명왕성과 카론", -8.2, "명왕성"], ["⭐ 가까운 별", 1.3], ["🌀 우리은하", 5.1], ["🌀 안드로메다은하", 6.3, "안드로메다은하"], ["🕸 우주 거대구조", 9.3], ["🌌 관측 가능한 우주", 11.1]];
-  let vrStop = 0;
-  function vrGo(i) { vrStop = i; focus = VR_STOPS[i][2] ? (VR_STOPS[i][2] === "지구" ? earthLab() : labels.find(o => plain(o.full || o.el.textContent).startsWith(VR_STOPS[i][2])) || null) : null; flyOff.set(0, 0, 0); targetLogD = VR_STOPS[i][1]; vrToast(VR_STOPS[i][0] + "(으)로 이동"); }
+  let vrStop = 0; const vrLastTap = { o: null, t: 0 }; let vrPinch = null;
+  function vrGo(i) { pushView(); vrStop = i; focus = VR_STOPS[i][2] ? (VR_STOPS[i][2] === "지구" ? earthLab() : labels.find(o => plain(o.full || o.el.textContent).startsWith(VR_STOPS[i][2])) || null) : null; flyOff.set(0, 0, 0); targetLogD = VR_STOPS[i][1]; vrToast(VR_STOPS[i][0] + "(으)로 이동"); }
   let vrDbg = 0;   // 오른손 트리거로 바꾸는 진단 단계: 0 보통 · 1 글자판 끔 · 2 선·구 끔 · 3 모든 그림 끔
   const DBG = ["진단 0: 보통", "진단 1: 글자판 끔", "진단 2: 글자판·선·구 끔", "진단 3: 모든 그림 끔"];
   function vrInput() {
@@ -1697,7 +1733,7 @@ let si = 5;
       const prev = vrPrev.get(src) || [], pressed = i => gp.buttons[i] && gp.buttons[i].pressed && !prev[i];
       const right = src.handedness !== "left";
       if (pressed(4)) { if (right) { $("cName").click(); vrToast("이름 " + onOff("cName")); } else { $("cOrbit").click(); vrToast("궤도 " + onOff("cOrbit")); } }
-      if (pressed(5)) { if (right) { $("cLine").click(); vrToast("보조선 " + onOff("cLine")); } else { if (vrMenu.visible) closeVrMenu(); else openVrMenu(); } }
+      if (pressed(5)) { if (right) vrToast(window.__back()); else { if (vrMenu.visible) closeVrMenu(); else openVrMenu(); } }
       // 스틱 누르기로 바로 이동: 왼쪽 = 집(태양계), 오른쪽 = 누를 때마다 다음 곳으로
       if (pressed(3)) {
         if (!right) vrGo(0);
@@ -1706,27 +1742,30 @@ let si = 5;
 
       // 시간: 그립(가운데손가락) 오른손 = 빨리 앞으로, 왼손 = 뒤로 · 두 그립을 함께 쥐면 지금으로
       const solarT = logD < 0.5 && $("sF"), tB = solarT ? "sB" : "cgBack", tF = solarT ? "sF" : "cgFwd", tLab = () => ($(solarT ? "solLab" : "cosTimeLab") || {}).textContent || "";
-      const other = [...ss.inputSources].find(o => o !== src && o.gamepad), both = other && other.gamepad.buttons[1] && other.gamepad.buttons[1].pressed;
-      if (pressed(1) && !both) { $(right ? tF : tB).click(); setTimeout(() => vrToast((right ? "⏩ " : "⏪ ") + tLab()), 300); }
-      if (pressed(1) && both) { if (solarT && window.__solNow) window.__solNow(); $("cgNow").click(); setTimeout(() => vrToast("⏺ 지금 · " + tLab()), 300); }
+      // 그립: 한 손만 짧게 쥐었다 놓으면 시간 ⏪/⏩, 두 손 그립을 쥐고 벌리면 확대·오므리면 축소
+      const gd = gp.buttons[1] && gp.buttons[1].pressed;
+      if (gd && !src._g) src._g = { t: performance.now(), used: false };
+      if (!gd && src._g) { if (!src._g.used && performance.now() - src._g.t < 500) { $(right ? tF : tB).click(); setTimeout(() => vrToast((right ? "⏩ " : "⏪ ") + tLab()), 300); } src._g = null; }
       // 트리거를 당기고 있으면 그 손이 가리키는 쪽으로 날아가요 (슈퍼맨처럼). 세게 당길수록 빨라요
       const tv = gp.buttons[0] ? gp.buttons[0].value : 0;
       const fr0 = renderer.xr.getFrame && renderer.xr.getFrame(), rs0 = renderer.xr.getReferenceSpace();
       const pose0 = fr0 && rs0 && src.targetRaySpace ? fr0.getPose(src.targetRaySpace, rs0) : null;
-      if (pose0) vrPointer(src, pose0, tv);
+      if (pose0) { vrPointer(src, pose0, tv); src._p = pose0.transform.position; }
       const holding = src._tap && src._tap.down && performance.now() - src._tap.t > 300 && !src._onMenu && src._tap.m == null;   // 꾹 누르고 있을 때만 날아요 (톡은 고르기)
       if (tv > 0.1 && holding && pose0) {
+        if (!src._flying) { pushView(); src._flying = true; }
         const pose = pose0;
         {
           const q = pose.transform.orientation, dir = new THREE.Vector3(0, 0, -1).applyQuaternion(new THREE.Quaternion(q.x, q.y, q.z, q.w)).applyQuaternion(cam.quaternion);
           if (focus) releaseFocus(); flyOff.addScaledVector(dir, Math.pow(10, logD) * 0.015 * tv * tv);
         }
       }
+      if (!(tv > 0.1 && holding)) src._flying = false;
       vrPrev.set(src, gp.buttons.map(b => b.pressed));
       if (gp.axes.length < 4) continue;
       const x = gp.axes[2], y = gp.axes[3], dz = v => Math.abs(v) < 0.15 ? 0 : v;
       if (src.handedness === "left") {
-        if (dz(y)) { logD = Math.min(11.3, Math.max(MIN_LOG, logD + dz(y) * 0.03)); targetLogD = null; }   // 확대·축소: 눈앞의 중심(날아온 곳)을 기준으로
+        if (dz(y)) { if (!src._zoom) { pushView(); src._zoom = true; } logD = Math.min(11.3, Math.max(MIN_LOG, logD + dz(y) * 0.03)); targetLogD = null; } else src._zoom = false;   // 확대·축소: 눈앞의 중심(날아온 곳)을 기준으로
       }   // 왼쪽 스틱: 확대·축소
       else if (vrPanel.visible && panelAlbum && panelAlbum.length > 1 && Math.abs(x) > 0.6) {
         if (performance.now() > panelFlipT) { panelIdx = (panelIdx + (x > 0 ? 1 : -1) + panelAlbum.length) % panelAlbum.length; showPanelPhoto(); panelFlipT = performance.now() + 450; }
@@ -1734,6 +1773,14 @@ let si = 5;
       else { yaw -= dz(x) * 0.03; pitch = Math.max(-1.55, Math.min(1.55, pitch - dz(y) * 0.03)); }                                       // 오른쪽 스틱: 돌리기
     }
     if (menuHoverNew !== menuHover) { menuHover = menuHoverNew; if (vrMenu.visible) drawMenu(); }
+    // 두 손 그립 확대: 처음 쥔 손 사이 거리보다 벌리면 확대 (2배 벌리면 약 6배 확대)
+    const gs = [...ss.inputSources].filter(o => o._g && o._p);
+    if (gs.length === 2) {
+      const d = Math.hypot(gs[0]._p.x - gs[1]._p.x, gs[0]._p.y - gs[1]._p.y, gs[0]._p.z - gs[1]._p.z);
+      if (!vrPinch) { pushView(); vrPinch = { d0: Math.max(0.05, d), l0: logD }; }
+      gs.forEach(o => o._g.used = true);
+      logD = Math.min(11.3, Math.max(MIN_LOG, vrPinch.l0 - Math.log10(Math.max(0.02, d) / vrPinch.d0) * 2.5)); targetLogD = null;
+    } else vrPinch = null;
   }
   // VR 기기(퀘스트 등)에서는 오른쪽 아래에 늘 'VR로 보기' 버튼이 떠요 (빅뱅 중에도)
   {
@@ -1998,13 +2045,13 @@ let si = 5;
     const h = document.createElement("h3"); h.textContent = P.t; const p = document.createElement("p"); p.textContent = P.d;
     const dt = o ? distText(o) : ""; if (dt) { const dd = document.createElement("div"); dd.className = "cr"; dd.style.color = "#b9c6e0"; dd.textContent = "📏 " + dt; c._dist = dd; } else c._dist = null;
     const bx = document.createElement("div"); bx.className = "bx";
-    const go = document.createElement("button"); go.textContent = "가까이 보기"; go.onclick = () => { if (o) { focus = o; targetLogD = Math.max(focusMin(), logD - 0.8); } c.classList.remove("on"); };
+    const go = document.createElement("button"); go.textContent = "🚀 가까이 가기"; go.onclick = () => { if (o) window.__goNear(o); c.classList.remove("on"); };
     const x = document.createElement("button"); x.textContent = "닫기"; x.onclick = () => c.classList.remove("on");
     bx.append(go, x); if (!P.np) c.append(cap); c.append(h, p); if (c._dist) c.append(c._dist); if (!P.np) c.append(cr); c.append(bx); c.classList.add("on");
     img.addEventListener("load", () => window.__placeCard());
     window.__placeCard();
   }
-  addEventListener("keydown", e => { const c = $("cosCard"); if (c && c._key) c._key(e); });
+  addEventListener("keydown", e => { const c = $("cosCard"); if (c && c._key) c._key(e); if ((e.key === "Backspace" || e.key === "z" || e.key === "Z") && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); toast(window.__back(), 1500); } });
   // 이름표 옆 작은 사진: 화면에 보이는 볼거리 중 가운데에 가까운 6개까지
   let photoOn = getOpt("cosPhoto");
   const thumbed = new Set();
@@ -2046,6 +2093,7 @@ let si = 5;
   // 이동 메뉴: 단계로 가거나, 특정 천체를 중심에 두고 다가가요
   const findLab = name => labels.find(o => plain(o.full || o.el.textContent).startsWith(name));
   document.querySelectorAll("#cosTop [data-lv]").forEach(b => b.onclick = () => {
+    window.__pushView && window.__pushView();
     focus = b.dataset.focus === "earth" ? earthLab() : b.dataset.go ? (findLab(b.dataset.go) || null) : null;
     flyOff.set(0, 0, 0); targetLogD = +b.dataset.lv;
     $("cosGo").classList.remove("on"); $("cGoB").classList.remove("on");
@@ -2060,6 +2108,7 @@ let si = 5;
     if (b) b.click(); return `${tourI + 1}/${TOUR.length} ${n}`;
   };
   document.querySelector("#cosGo [data-tour]").onclick = () => { const t = window.__tourNext(); toast("▶ " + t, 1600); };
+  $("cBack").onclick = () => toast(window.__back(), 1500);
   $("cGoB").onclick = () => { const on = !$("cosGo").classList.contains("on"); $("cosGo").classList.toggle("on", on); $("cGoB").classList.toggle("on", on); $("cosOpt").classList.remove("on"); $("cOptB").classList.remove("on"); };
   cvs.addEventListener("pointerdown", () => { $("cosGo").classList.remove("on"); $("cGoB").classList.remove("on"); });
   const GSP = [-10, -1, 0, 1, 10];   // 1초에 백만 년
@@ -2126,9 +2175,10 @@ let si = 5;
   <ul>
     <li><b>돌리기</b>: 한 손가락 또는 마우스로 끌기</li>
     <li><b>확대·축소</b>: 두 손가락 벌리기·오므리기, 마우스 휠, 키보드 + −</li>
-    <li><b>이름 누르기</b>: 그 천체를 중심으로 확대해요</li>
+    <li><b>이름 누르기</b>: 그 천체를 중심으로 봐요 · <b>두 번 누르기</b>: 🚀 가까이 날아가요</li>
+    <li><b>↩ 버튼</b> (또는 Backspace·Z): 방금 이동·확대하기 전으로 되돌려요</li>
     <li><b>작은 사진 누르기</b>: NASA 관측 사진과 설명이 나와요</li>
-    <li><b>위쪽 버튼</b>: 태양계, 우리은하 같은 단계로 바로 가요</li>
+    <li><b>🧭 이동</b>: 행성, 블랙홀, 은하 같은 곳으로 바로 가요</li>
     <li><b>⏪ ⏩</b>: 은하 시간과 태양계 시간을 앞뒤로 돌려요</li>
   </ul>
   <button class="go" id="introGo">둘러보기 🚀</button>
