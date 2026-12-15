@@ -70,6 +70,7 @@ let si = 5;
   .cl.model{color:#9aa6bd;font-style:italic}
   .cl.pulsar{color:#7fe8ff}
   .cl.odd{color:#ffb3e6}
+  .cl .mul{color:#ffe27a;font-size:10px;margin-left:4px;opacity:.9}
   .cl.bh{color:#ffad5c;font-weight:600}
   #cosTop{position:absolute;left:max(12px,env(safe-area-inset-left));right:calc(max(12px,env(safe-area-inset-right)) + 44px);top:10px;display:flex;gap:6px;flex-wrap:wrap;z-index:2}
   #cosTop button{background:rgba(20,22,28,.7);color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:16px;padding:7px 11px;font-size:13px;font-weight:600}
@@ -217,6 +218,7 @@ let si = 5;
     <button id="cCon">별자리</button>
     <button id="cCmb">우주 배경 복사</button>
     <button id="cReal">태양계 실제 크기</button>
+    <button id="cMul" class="on" title="실제보다 크게 그린 천체 옆에 몇 배로 키웠는지 보여 줘요">크기 배율 표시</button>
     <button id="cEye" title="VR에서 확대·축소할 때 내가 있는 자리를 기준으로 해요">VR 확대: 내 자리 기준</button>
   </div>
   <div id="cosTime"><button id="cgBack">⏪</button><button id="cgNow">지금</button><button id="cgFwd">⏩</button><span id="cosTimeLab"></span></div>
@@ -308,7 +310,7 @@ let si = 5;
   const lab = (layer, text, pos, cls, maxLog) => { const el = document.createElement("div"); el.className = "cl " + (cls || "");
     // 화면에는 짧은 이름만 (괄호 설명·" · " 뒤 내용은 누르면 나오는 카드에서 보여요)
     const short = text.split(" · ")[0].replace(/\s*\([^()]*\)\s*$/, "").replace(/\s*\([^)]*$/, "") || text;
-    el.textContent = short; $("cosLabels").appendChild(el); const o = { layer, el, pos, full: text, maxLog: maxLog === undefined ? 99 : maxLog }; labels.push(o); return o; };
+    el.textContent = short; $("cosLabels").appendChild(el); const o = { layer, el, pos, full: text, short, maxLog: maxLog === undefined ? 99 : maxLog }; labels.push(o); return o; };
   const ptsMat = (size, color, opacity) => new THREE.PointsMaterial({ size, color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: false });
   const points = (arr, colors, size, opacity) => {
     const g = new THREE.BufferGeometry();
@@ -1205,6 +1207,20 @@ let si = 5;
       b.grp.visible = b.star ? (near && logD < -1.0) : (near || (logD >= b.lab.minLog0 && logD <= b.lab.maxLog + 0.3));
     }
   }
+  let mulInit = false, mulOn = true; const mulLabs = [];
+  window.__mulOn = on => { mulOn = on; };
+  function initMul() {
+    mulInit = true;
+    const add = (o, fn) => { if (!o) return; o.mulOf = fn; o.mulT = ""; o.mulEl = document.createElement("span"); o.mulEl.className = "mul"; o.el.appendChild(o.mulEl); mulLabs.push(o); };
+    for (const po of planetObjs) add(po.lab, () => po.ball.scale.x);
+    add(moonLab, () => moonBall.scale.x);
+    for (const m of SATS) add(m.lab, () => m.ball.scale.x);
+    for (const a of ASTS) add(a.lab, () => a.ball.scale.x);
+    add(labels.find(o => o.layer === "solar" && o.pos.lengthSq() === 0 && plain(o.full || o.el.textContent).startsWith("태양")), () => 0.03 * sunDot.scale.x / (696000 * KM_AU));
+    add(hubbleLab, () => hubbleModel.visible ? hubbleModel.scale.x : 1);
+    for (const sc of L2SCOPES) add(sc.lab, () => sc.model.visible ? sc.model.scale.x : 1);
+    for (const b of BHM) add(b.lab, () => b.grp.visible ? b.grp.scale.x : 1);
+  }
   function layerOpacity(obj, op) { obj.traverse(o => { if (o.material) { if (o.material.userData.base === undefined) o.material.userData.base = o.material.opacity; o.material.opacity = o.material.userData.base * op; } }); }
   // 돌리는 방향은 은하 원반 기준: pitch가 90°에 가까우면 은하를 위에서 내려다봐요
   const dirV = () => new THREE.Vector3().addScaledVector(GX, Math.cos(pitch) * Math.cos(yaw)).addScaledVector(GY, Math.cos(pitch) * Math.sin(yaw)).addScaledVector(GZ, Math.sin(pitch));
@@ -1262,6 +1278,13 @@ let si = 5;
         renderer.render(ly.s, xrCam); xrFirst = false;
         renderer.autoClear = false; renderer.autoClearColor = true; renderer.autoClearStencil = true;
       } else { renderer.render(ly.s, cam); ly.cam = cam.clone(); renderer.clearDepth(); }
+    }
+    // 크기 배율: 실제보다 크게 그린 천체 옆에 "×2.5"처럼 표시 (5단계/10배 단위로 반올림, 바뀔 때만 다시 써요)
+    if (!mulInit) initMul();
+    for (const o of mulLabs) {
+      let t = "";
+      if (mulOn) { const f = o.mulOf(); if (f > 1.15) { const q = 10 ** (Math.round(Math.log10(f) * 5) / 5); t = "×" + (q < 10 ? q.toFixed(1) : Math.round(q).toLocaleString("ko-KR")); } }
+      if (t !== o.mulT) { o.mulT = t; o.mulEl.textContent = t ? " " + t : ""; if (o._spr) { o._spr.parent && o._spr.parent.remove(o._spr); o._spr.material.map.dispose(); o._spr = null; } }
     }
     // 이름표
     for (const o of labels) {
@@ -1322,7 +1345,7 @@ let si = 5;
         if (dbl && !best.el.classList.contains("model") && best.layer !== "sky") { goNear(best); toast("🚀 " + plain(best.full || best.el.textContent).split(" (")[0].split(" · ")[0] + " 가까이", 1500); downAt = null; ptr.delete(e.pointerId); if (ptr.size < 2) { pinch0 = 0; mid0 = null; } return; }
         if (focus !== best) pushView();
         const isModel = best.el.classList.contains("model");
-        const isHome = best.el.classList.contains("here") && best.el.textContent !== "지구";
+        const isHome = best.el.classList.contains("here") && best.short !== "지구";
         if (!isModel && best.layer !== "sky" && best.layer !== "bh" && !best.twin) focus = isHome ? null : best;
         if (window.__infoAt) window.__infoAt(best);
       } else if ($("cosCard")) $("cosCard").classList.remove("on");
@@ -1789,7 +1812,7 @@ let si = 5;
     const g = menuCv.getContext("2d"), F = "'Apple SD Gothic Neo','Noto Sans KR',sans-serif";
     g.clearRect(0, 0, 1024, 1280);
     g.fillStyle = "rgba(14,16,24,.93)"; g.beginPath(); g.roundRect ? g.roundRect(0, 0, 1024, menuH, 30) : g.rect(0, 0, 1024, menuH); g.fill();
-    g.textBaseline = "middle"; g.fillStyle = "#6f7f9c"; g.font = "400 24px sans-serif"; g.textAlign = "right"; g.fillText("메뉴 v11", 1000, 48);
+    g.textBaseline = "middle"; g.fillStyle = "#6f7f9c"; g.font = "400 24px sans-serif"; g.textAlign = "right"; g.fillText("메뉴 v12", 1000, 48);
     menuItems.forEach((it, i) => {
       if (it.hd) { g.fillStyle = "#9fb4d8"; g.font = "700 34px " + F; g.textAlign = "left"; g.fillText(it.hd, 24, it.y + 28); return; }
       const on = it.tog && it.tog.classList.contains("on");
@@ -2035,7 +2058,7 @@ let si = 5;
     const t = plain(o.full || o.el.textContent);
     let P = DESC.find(P => P.k.some(k => t === k || t.startsWith(k + " ") || t.startsWith(k + "(") || (k.length > 3 && t.startsWith(k))));
     if (!P) {
-      const name = plain(o.el.textContent), cls = o.el.classList;
+      const name = plain(o.short || o.el.textContent), cls = o.el.classList;
       const paren = ((o.full || "").split(" · ")[0].match(/\(([^()]*)\)\s*$/) || [])[1];
       if (cls.contains("pulsar") && /^B\d/.test(name)) {
         const per = ((o.full || "").split(" · ")[1] || "").replace("마다 한 번", "");
@@ -2180,11 +2203,12 @@ let si = 5;
       thumbed.add(o);
     }
   }, 500);
-  window.__infoAt = o => { const P = photoFor(o) || descFor(o); if (P && P.d) openCard(P, o); else toast(o.el.textContent.split(" · ")[0] + "을(를) 중심으로 봐요", 1800); };
+  window.__infoAt = o => { const P = photoFor(o) || descFor(o); if (P && P.d) openCard(P, o); else toast((o.short || o.el.textContent).split(" · ")[0] + "을(를) 중심으로 봐요", 1800); };
   window.__openPhotoAt = (x, y) => {
     let best = null, bd = 34; for (const o of labels) if (o.vis && photoFor(o)) { const d = Math.hypot(o.sx - x, o.sy - y); if (d < bd) { bd = d; best = o; } }
     if (best) openCard(photoFor(best), best); return !!best;
   };
+  $("cMul").onclick = () => { const on = !$("cMul").classList.contains("on"); $("cMul").classList.toggle("on", on); window.__mulOn(on); toast(on ? "크기 배율 표시 켬" : "크기 배율 표시 끔", 1500); };
   $("cEye").onclick = () => { const on = !$("cEye").classList.contains("on"); $("cEye").classList.toggle("on", on); window.__eyeZoom(on); toast(on ? "VR 확대: 내 자리 기준" : "VR 확대: 가운데 기준", 1800); };
   $("cReal").onclick = () => {
     realScale = !realScale; applyReal();
