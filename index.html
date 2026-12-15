@@ -201,10 +201,10 @@ let si = 5;
       <button data-lv="-12.4" data-go="베누">베누</button>
       <button data-lv="-12.5" data-go="아포피스">아포피스</button>
       <b>우주망원경</b>
-      <button data-lv="-13.9" data-go="허블">🔭 허블</button>
-      <button data-lv="-13.7" data-go="제임스 웹">🔭 제임스 웹</button>
-      <button data-lv="-13.8" data-go="낸시 그레이스 로먼">🔭 로먼</button>
-      <button data-lv="-14.3" data-go="유클리드">🔭 유클리드</button>
+      <button data-lv="-13.9" data-go="허블">허블</button>
+      <button data-lv="-13.7" data-go="제임스 웹">제임스 웹</button>
+      <button data-lv="-13.8" data-go="낸시 그레이스 로먼">로먼</button>
+      <button data-lv="-14.3" data-go="유클리드">유클리드</button>
       <button data-lv="-6.4" data-focus="earth">L2 (망원경들이 있는 곳)</button>
     </div>
   </div>
@@ -319,7 +319,7 @@ let si = 5;
   };
 
   // ===== 태양계 (AU) =====
-  const sunDot = new THREE.Mesh(new THREE.SphereGeometry(0.03, 24, 16), new THREE.MeshBasicMaterial({ color: 0xffe9a8 }));
+  const sunDot = new THREE.Mesh(new THREE.SphereGeometry(0.03, 160, 96), new THREE.MeshBasicMaterial({ color: 0xffe9a8 }));
   L.solar.s.add(sunDot);
   const sunGlow = points([0, 0, 0], null, 9, 1); L.solar.s.add(sunGlow);
   // 빛: 태양에서 나와 행성의 낮과 밤을 나눠요
@@ -348,7 +348,7 @@ let si = 5;
     arc.userData.orbit = true; arc.frustumCulled = false; L.solar.s.add(arc); p.line = line; p.arc = arc; p.lineT = -99;
     const dot = points([0, 0, 0], null, p.name === "지구" ? 7 : 6, 1); dot.material.color.set(p.col); dot.material.blending = THREE.NormalBlending;
     // 실제 크기의 공 (태양 빛을 받아 반쪽만 밝아요)
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(RADIUS[p.name] * KM_AU, 48, 24), new THREE.MeshLambertMaterial({ color: p.name === "지구" ? 0x3a7ee0 : p.col }));
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(RADIUS[p.name] * KM_AU, 96, 48), new THREE.MeshLambertMaterial({ color: p.name === "지구" ? 0x3a7ee0 : p.col }));
     L.solar.s.add(ball);
     if (p.name === "토성") {
       // 토성 고리: 안쪽 약 7만 4천 km ~ 바깥 약 13만 7천 km, 토성 적도면에 놓여요
@@ -382,13 +382,13 @@ let si = 5;
   // L2: 해-지구를 잇는 선에서 지구 바깥쪽으로 약 150만 km (0.01 AU)
   const L2SCOPES = [["제임스 웹 우주망원경", 0.0012, 0.0006], ["낸시 그레이스 로먼 우주망원경 (2026년 8월 발사)", -0.0011, -0.0004], ["유클리드 우주망원경", 0.0003, -0.0012]].map(([n, oy, oz]) => {
     const dot = points([0, 0, 0], null, 6, 1); dot.material.color.set(0xffd36b); dot.material.blending = THREE.NormalBlending; L.solar.s.add(dot);
-    return { oy, oz, dot, lab: lab("solar", "🔭 " + n, new THREE.Vector3(), "odd", -5.0) };
+    return { oy, oz, dot, lab: lab("solar", n, new THREE.Vector3(), "odd", -5.0) };
   });
   const l2Lab = lab("solar", "L2 (지구 뒤 150만 km)", new THREE.Vector3(), "model", -5.4);
-  const hubbleLab = lab("solar", "🔭 허블 (지구 바로 옆, 고도 약 520km)", new THREE.Vector3(), "odd", -6.0);
+  const hubbleLab = lab("solar", "허블 (지구 바로 옆, 고도 약 520km)", new THREE.Vector3(), "odd", -6.0);
   let earthPos = new THREE.Vector3(1, 0, 0);
   // ===== 달: 간단한 달 위치 공식 (오차 약 0.3°) =====
-  const moonBall = new THREE.Mesh(new THREE.SphereGeometry(1737.4 * KM_AU, 48, 24), new THREE.MeshLambertMaterial({ color: 0xbdbab3 }));
+  const moonBall = new THREE.Mesh(new THREE.SphereGeometry(1737.4 * KM_AU, 96, 48), new THREE.MeshLambertMaterial({ color: 0xbdbab3 }));
   L.solar.s.add(moonBall);
   const moonDot = points([0, 0, 0], null, 5, 1); moonDot.material.color.set(0xdedad0); moonDot.material.blending = THREE.NormalBlending; L.solar.s.add(moonDot);
   const moonLab = lab("solar", "달", new THREE.Vector3(), "", -4.6);
@@ -650,7 +650,7 @@ let si = 5;
       o.ball.material.map = T(k); o.ball.material.color.set(0xffffff); o.ball.material.needsUpdate = true;
       if (o.p.name === "지구") {   // 지구 구름 (조금 큰 공에 하얀 구름만)
         const r = o.ball.geometry.parameters.radius;
-        cloudBall = new THREE.Mesh(new THREE.SphereGeometry(r * 1.012, 48, 24), new THREE.MeshLambertMaterial({ color: 0xffffff, alphaMap: T("clouds"), transparent: true, depthWrite: false }));
+        cloudBall = new THREE.Mesh(new THREE.SphereGeometry(r * 1.012, 96, 48), new THREE.MeshLambertMaterial({ color: 0xffffff, alphaMap: T("clouds"), transparent: true, depthWrite: false }));
         o.ball.add(cloudBall);
       }
       if (o.p.name === "토성") {   // 진짜 고리 무늬: 안쪽→바깥쪽으로 텍스처를 펼쳐요
@@ -1104,7 +1104,7 @@ let si = 5;
     return 0;
   }
   function nearLv(o) {
-    if (o.layer === "bh") return Math.log10(o.rh * 30);   // 강착 원반이 눈앞에 꽉 차게
+    if (o.layer === "bh") return Math.log10(o.rh * (o.nearK || 30));   // 블랙홀은 강착 원반이, 별은 별 자체가 눈앞에 꽉 차게
     if (o.layer === "solar") { const r = realR(o); return r > 0 ? Math.max(MIN_LOG, Math.log10(10 * r * L.solar.unit)) : logD - 1.5; }
     const sh = L[o.layer].show; return Math.max(sh[1] + 0.15, Math.min(logD - 1.2, sh[2] - 0.3));
   }
@@ -1173,12 +1173,36 @@ let si = 5;
       o.twin = nl; BHM.push({ key: mm[0], grp, rh, lab: nl });
     }
   }
+  // ===== 이름 있는 별 12개도 3D 공으로: 실제 반지름(태양 반지름 배수)과 색. 가까이 가면 커다란 불덩이가 보여요 =====
+  const STAR3D = [["알파 센타우리", 1.22, 0xfff1dc], ["바너드별", 0.19, 0xffae6a], ["울프 359", 0.16, 0xff9858], ["시리우스", 1.71, 0xd6e4ff],
+    ["프로키온", 2.05, 0xfff6ea], ["알타이르", 1.8, 0xeaf0ff], ["베가", 2.36, 0xdbe6ff], ["아크투루스", 25.4, 0xffc488],
+    ["북극성", 37.5, 0xfff0d2], ["베텔게우스", 760, 0xff8846], ["리겔", 78.9, 0xcddcff], ["데네브", 203, 0xe8efff]];
+  const starGlowTex = (() => {
+    const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d"), gr = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+    gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(0.22, "rgba(255,255,255,.85)"); gr.addColorStop(0.3, "rgba(255,255,255,.35)"); gr.addColorStop(0.55, "rgba(255,255,255,.08)"); gr.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = gr; g.fillRect(0, 0, 256, 256); return new THREE.CanvasTexture(c);
+  })();
+  function buildStars3D() {
+    for (const [n, rs, col] of STAR3D) {
+      const o = labels.find(x => x.layer === "stars" && plain(x.full || x.el.textContent).startsWith(n)); if (!o) continue;
+      const R0 = rs * 696000 / 9.4607e12, grp = new THREE.Group(); grp.position.copy(o.pos);
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(R0, 96, 48), new THREE.MeshBasicMaterial({ color: col }));
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: starGlowTex, color: col, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+      glow.scale.setScalar(R0 * 9); grp.add(ball, glow); grp.visible = false; L.bh.s.add(grp);
+      const nl = lab("bh", o.full, o.pos.clone(), "", -2.4); nl.minLog0 = 99; nl.minLog = 99; nl.rh = R0; nl.nearK = 7; nl.star = true;
+      o.twin = nl; BHM.push({ key: n, grp, rh: R0, outer: R0, minPx: 8, lab: nl, star: true });
+    }
+  }
   function updateBH(cam, H) {
+    if (!BHM.some(b => b.star)) buildStars3D();
     const px = 2 * Math.tan(cam.fov * Math.PI / 360) / H, D = 10 ** logD;
     for (const b of BHM) {
-      const dist = cam.position.distanceTo(b.grp.position), outer = b.rh * 12;
-      b.grp.scale.setScalar(Math.max(1, 30 * dist * px / outer));
-      b.lab.minLog = b.grp.position.distanceTo(flySm) < D * 60 ? -99 : b.lab.minLog0;   // 가까이 와 있으면 언제나 이름이 보여요
+      const dist = cam.position.distanceTo(b.grp.position), outer = b.outer || b.rh * 12;
+      b.grp.scale.setScalar(Math.max(1, (b.minPx || 30) * dist * px / outer));
+      const near = b.grp.position.distanceTo(flySm) < D * 60;   // 그 천체 가까이 와 있으면
+      b.lab.minLog = near ? -99 : b.lab.minLog0;                  // 언제나 이름이 보여요
+      // 이름이 보이는 범위에서만 모형도 보여요 (이름 없는 공이 떠 있지 않게). 별은 가까이 갔을 때만
+      b.grp.visible = b.star ? (near && logD < -1.0) : (near || (logD >= b.lab.minLog0 && logD <= b.lab.maxLog + 0.3));
     }
   }
   function layerOpacity(obj, op) { obj.traverse(o => { if (o.material) { if (o.material.userData.base === undefined) o.material.userData.base = o.material.opacity; o.material.opacity = o.material.userData.base * op; } }); }
@@ -1765,7 +1789,7 @@ let si = 5;
     const g = menuCv.getContext("2d"), F = "'Apple SD Gothic Neo','Noto Sans KR',sans-serif";
     g.clearRect(0, 0, 1024, 1280);
     g.fillStyle = "rgba(14,16,24,.93)"; g.beginPath(); g.roundRect ? g.roundRect(0, 0, 1024, menuH, 30) : g.rect(0, 0, 1024, menuH); g.fill();
-    g.textBaseline = "middle"; g.fillStyle = "#6f7f9c"; g.font = "400 24px sans-serif"; g.textAlign = "right"; g.fillText("메뉴 v10", 1000, 48);
+    g.textBaseline = "middle"; g.fillStyle = "#6f7f9c"; g.font = "400 24px sans-serif"; g.textAlign = "right"; g.fillText("메뉴 v11", 1000, 48);
     menuItems.forEach((it, i) => {
       if (it.hd) { g.fillStyle = "#9fb4d8"; g.font = "700 34px " + F; g.textAlign = "left"; g.fillText(it.hd, 24, it.y + 28); return; }
       const on = it.tog && it.tog.classList.contains("on");
@@ -1832,7 +1856,8 @@ let si = 5;
         const pose = pose0;
         {
           const q = pose.transform.orientation, dir = new THREE.Vector3(0, 0, -1).applyQuaternion(new THREE.Quaternion(q.x, q.y, q.z, q.w)).applyQuaternion(cam.quaternion);
-          if (focus) releaseFocus(); flyOff.addScaledVector(dir, Math.pow(10, logD) * 0.015 * tv * tv);
+          const hold = Math.max(0, (performance.now() - src._tap.t - 300) / 1000), boost = Math.min(40, 1 + hold * hold * 1.5);   // 오래 당길수록 빨라져요 (1초 2.5배, 2초 7배, 5초 최대 40배)
+          if (focus) releaseFocus(); flyOff.addScaledVector(dir, Math.pow(10, logD) * 0.015 * tv * tv * boost);
         }
       }
       if (!(tv > 0.1 && holding)) src._flying = false;
@@ -2172,7 +2197,7 @@ let si = 5;
     window.__pushView && window.__pushView();
     focus = b.dataset.focus === "earth" ? earthLab() : b.dataset.go ? (findLab(b.dataset.go) || null) : null;
     flyOff.set(0, 0, 0); targetLogD = +b.dataset.lv;
-    if (focus && focus.twin) focus = focus.twin;
+    if (focus && focus.twin && !focus.twin.star) focus = focus.twin;   // 블랙홀만 (별은 메뉴에서는 예전처럼 주변을 보여 줘요)
     if (focus && focus.layer === "bh") { window.__goNear(focus); focus = null; }   // 블랙홀: 그 자리로 날아가 강착 원반 앞까지
     $("cosGo").classList.remove("on"); $("cGoB").classList.remove("on");
     toast(b.textContent.replace(/^[^가-힣A-Za-z]+/, "") + "(으)로 가요", 1600);
