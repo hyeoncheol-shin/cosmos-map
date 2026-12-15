@@ -217,6 +217,7 @@ let si = 5;
     <button id="cCon">별자리</button>
     <button id="cCmb">우주 배경 복사</button>
     <button id="cReal">태양계 실제 크기</button>
+    <button id="cEye" class="on" title="VR에서 확대·축소할 때, 은하·태양계 안에서는 내가 있는 자리를 기준으로 해요">VR 확대: 내 자리 기준</button>
   </div>
   <div id="cosTime"><button id="cgBack">⏪</button><button id="cgNow">지금</button><button id="cgFwd">⏩</button><span id="cosTimeLab"></span></div>
   <div id="cosInfo"></div>
@@ -1105,6 +1106,19 @@ let si = 5;
     const sh = L[o.layer].show; return Math.max(sh[1] + 0.15, Math.min(logD - 1.2, sh[2] - 0.3));
   }
   function goNear(o) { if (!o) return; pushView(); focus = o; flyOff.set(0, 0, 0); targetLogD = nearLv(o); }
+  // ===== VR 확대 기준: 은하·태양계 안(logD < 6)에서는 "내가 있는 자리"를 기준으로 =====
+  // 내 눈 위치는 그대로 두고, 세상이 내 둘레로 커지거나 작아져요. 우주 전체를 볼 때는 예전처럼 가운데를 기준으로
+  let eyeZoom = true;
+  function zoomTo(nl) {
+    nl = Math.min(11.3, Math.max(MIN_LOG, nl));
+    if (vrOn && eyeZoom && logD < 6 && nl < 6) {
+      if (focus) releaseFocus();
+      const shift = 10 ** logD - 10 ** nl, v = dirV();
+      flyOff.addScaledVector(v, shift); flySm.addScaledVector(v, shift);
+    }
+    logD = nl; targetLogD = null;
+  }
+  window.__eyeZoom = on => { eyeZoom = on; };
   window.__goNear = goNear; window.__pushView = () => pushView();
   let logD = -3.0, targetLogD = null, yaw = 0.6, pitch = 0.9, on = false;
   const fade = (x, [a, b, c, d]) => x <= a || x >= d ? 0 : x < b ? (x - a) / (b - a) : x > c ? (d - x) / (d - c) : 1;
@@ -1690,7 +1704,7 @@ let si = 5;
     const g = menuCv.getContext("2d"), F = "'Apple SD Gothic Neo','Noto Sans KR',sans-serif";
     g.clearRect(0, 0, 1024, 1280);
     g.fillStyle = "rgba(14,16,24,.93)"; g.beginPath(); g.roundRect ? g.roundRect(0, 0, 1024, menuH, 30) : g.rect(0, 0, 1024, menuH); g.fill();
-    g.textBaseline = "middle"; g.fillStyle = "#6f7f9c"; g.font = "400 24px sans-serif"; g.textAlign = "right"; g.fillText("메뉴 v7", 1000, 48);
+    g.textBaseline = "middle"; g.fillStyle = "#6f7f9c"; g.font = "400 24px sans-serif"; g.textAlign = "right"; g.fillText("메뉴 v8", 1000, 48);
     menuItems.forEach((it, i) => {
       if (it.hd) { g.fillStyle = "#9fb4d8"; g.font = "700 34px " + F; g.textAlign = "left"; g.fillText(it.hd, 24, it.y + 28); return; }
       const on = it.tog && it.tog.classList.contains("on");
@@ -1765,7 +1779,7 @@ let si = 5;
       if (gp.axes.length < 4) continue;
       const x = gp.axes[2], y = gp.axes[3], dz = v => Math.abs(v) < 0.15 ? 0 : v;
       if (src.handedness === "left") {
-        if (dz(y)) { if (!src._zoom) { pushView(); src._zoom = true; } logD = Math.min(11.3, Math.max(MIN_LOG, logD + dz(y) * 0.03)); targetLogD = null; } else src._zoom = false;   // 확대·축소: 눈앞의 중심(날아온 곳)을 기준으로
+        if (dz(y)) { if (!src._zoom) { pushView(); src._zoom = true; } zoomTo(logD + dz(y) * 0.03); } else src._zoom = false;   // 확대·축소: 눈앞의 중심(날아온 곳)을 기준으로
       }   // 왼쪽 스틱: 확대·축소
       else if (vrPanel.visible && panelAlbum && panelAlbum.length > 1 && Math.abs(x) > 0.6) {
         if (performance.now() > panelFlipT) { panelIdx = (panelIdx + (x > 0 ? 1 : -1) + panelAlbum.length) % panelAlbum.length; showPanelPhoto(); panelFlipT = performance.now() + 450; }
@@ -1779,7 +1793,7 @@ let si = 5;
       const d = Math.hypot(gs[0]._p.x - gs[1]._p.x, gs[0]._p.y - gs[1]._p.y, gs[0]._p.z - gs[1]._p.z);
       if (!vrPinch) { pushView(); vrPinch = { d0: Math.max(0.05, d), l0: logD }; }
       gs.forEach(o => o._g.used = true);
-      logD = Math.min(11.3, Math.max(MIN_LOG, vrPinch.l0 - Math.log10(Math.max(0.02, d) / vrPinch.d0) * 2.5)); targetLogD = null;
+      zoomTo(vrPinch.l0 - Math.log10(Math.max(0.02, d) / vrPinch.d0) * 2.5);
     } else vrPinch = null;
   }
   // VR 기기(퀘스트 등)에서는 오른쪽 아래에 늘 'VR로 보기' 버튼이 떠요 (빅뱅 중에도)
@@ -2085,6 +2099,7 @@ let si = 5;
     let best = null, bd = 34; for (const o of labels) if (o.vis && photoFor(o)) { const d = Math.hypot(o.sx - x, o.sy - y); if (d < bd) { bd = d; best = o; } }
     if (best) openCard(photoFor(best), best); return !!best;
   };
+  $("cEye").onclick = () => { const on = !$("cEye").classList.contains("on"); $("cEye").classList.toggle("on", on); window.__eyeZoom(on); toast(on ? "VR 확대: 내 자리 기준 (은하·태양계 안)" : "VR 확대: 가운데 기준", 1800); };
   $("cReal").onclick = () => {
     realScale = !realScale; applyReal();
     toast(realScale ? "실제 크기: 행성이 너무 작아 거의 안 보여요. 행성 이름을 누르고 확대해 보세요" : "잘 보이게: 행성을 점으로 크게 보여 줘요", 4000);
