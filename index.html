@@ -1156,7 +1156,7 @@ let si = 5;
   const BHM = [];
   const jetTex = (() => {   // 아래(블랙홀 쪽)는 밝고 위로 갈수록 흐려지는 파란빛
     const c = document.createElement("canvas"); c.width = 32; c.height = 256; const g = c.getContext("2d"), gr = g.createLinearGradient(0, 256, 0, 0);
-    gr.addColorStop(0, "rgba(200,225,255,.95)"); gr.addColorStop(0.15, "rgba(140,180,255,.6)"); gr.addColorStop(0.6, "rgba(90,120,255,.18)"); gr.addColorStop(1, "rgba(60,80,255,0)");
+    gr.addColorStop(0, "rgba(190,215,255,.7)"); gr.addColorStop(0.12, "rgba(140,175,255,.35)"); gr.addColorStop(0.45, "rgba(100,130,255,.08)"); gr.addColorStop(1, "rgba(60,80,255,0)");
     g.fillStyle = gr; g.fillRect(0, 0, 32, 256); return new THREE.CanvasTexture(c);
   })();
   function buildBH() {
@@ -1173,10 +1173,10 @@ let si = 5;
       const disk = new THREE.Mesh(new THREE.RingGeometry(rh * 2.9, rh * 12, 128, 1), new THREE.MeshBasicMaterial({ map: bhDiskTex, transparent: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
       const pivot = new THREE.Group(); pivot.rotation.set(Math.PI / 2 + (rnd() - 0.5) * 0.9, rnd() * Math.PI, (rnd() - 0.5) * 0.5);   // 원반은 공간에 고정돼요
       pivot.add(disk);
-      // 제트: 거대 블랙홀과 마이크로퀘이사는 원반 위아래로 빛줄기를 뿜어요 (보기 좋게 지평선의 150배 길이로)
+      // 제트: 거대 블랙홀과 마이크로퀘이사는 원반 위아래로 빛줄기를 뿜어요 (은은하게, 지평선의 55배 길이로)
       const JET = ["M87*", "3C 273", "TON 618", "GRS 1915", "백조자리 X-1"];
       if (JET.includes(mm[0])) for (const sgn of [1, -1]) {
-        const Lj = rh * 150, jet = new THREE.Mesh(new THREE.CylinderGeometry(rh * 4, rh * 0.6, Lj, 32, 1, true), new THREE.MeshBasicMaterial({ map: jetTex, transparent: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
+        const Lj = rh * 55, jet = new THREE.Mesh(new THREE.CylinderGeometry(rh * 1.6, rh * 0.35, Lj, 24, 1, true), new THREE.MeshBasicMaterial({ map: jetTex, transparent: true, opacity: 0.4, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
         jet.rotation.x = sgn * Math.PI / 2; jet.position.z = sgn * Lj / 2; jet.renderOrder = 2; pivot.add(jet);
       }
       const ring = new THREE.Sprite(new THREE.SpriteMaterial({ map: bhRingTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
@@ -1825,7 +1825,7 @@ let si = 5;
     const g = menuCv.getContext("2d"), F = "'Apple SD Gothic Neo','Noto Sans KR',sans-serif";
     g.clearRect(0, 0, 1024, 1280);
     g.fillStyle = "rgba(14,16,24,.93)"; g.beginPath(); g.roundRect ? g.roundRect(0, 0, 1024, menuH, 30) : g.rect(0, 0, 1024, menuH); g.fill();
-    g.textBaseline = "middle"; g.fillStyle = "#6f7f9c"; g.font = "400 24px sans-serif"; g.textAlign = "right"; g.fillText("메뉴 v13", 1000, 48);
+    g.textBaseline = "middle"; g.fillStyle = "#6f7f9c"; g.font = "400 24px sans-serif"; g.textAlign = "right"; g.fillText("메뉴 v14", 1000, 48);
     menuItems.forEach((it, i) => {
       if (it.hd) { g.fillStyle = "#9fb4d8"; g.font = "700 34px " + F; g.textAlign = "left"; g.fillText(it.hd, 24, it.y + 28); return; }
       const on = it.tog && it.tog.classList.contains("on");
