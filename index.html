@@ -217,7 +217,7 @@ let si = 5;
     <button id="cCon">별자리</button>
     <button id="cCmb">우주 배경 복사</button>
     <button id="cReal">태양계 실제 크기</button>
-    <button id="cEye" class="on" title="VR에서 확대·축소할 때 내가 있는 자리를 기준으로 해요">VR 확대: 내 자리 기준</button>
+    <button id="cEye" title="VR에서 확대·축소할 때 내가 있는 자리를 기준으로 해요">VR 확대: 내 자리 기준</button>
   </div>
   <div id="cosTime"><button id="cgBack">⏪</button><button id="cgNow">지금</button><button id="cgFwd">⏩</button><span id="cosTimeLab"></span></div>
   <div id="cosInfo"></div>
@@ -284,7 +284,8 @@ let si = 5;
     stars:  { s: new THREE.Scene(), unit: 1,        show: [-2.6, -1.6, 2.2, 3.0] },      // 광년
     galaxy: { s: new THREE.Scene(), unit: 1,        show: [2.4, 3.3, 6.1, 6.7] },        // 광년
     local:  { s: new THREE.Scene(), unit: 1,        show: [5.6, 6.2, 7.7, 8.3] },        // 광년
-    cosmos: { s: new THREE.Scene(), unit: 1e6,      show: [7.6, 8.3, 99, 99] }           // 백만 광년
+    cosmos: { s: new THREE.Scene(), unit: 1e6,      show: [7.6, 8.3, 99, 99] },          // 백만 광년
+    bh:     { s: new THREE.Scene(), unit: 1,        show: [-99, -99, 99, 99] }           // 블랙홀 3D 모형 (태양 기준 광년, 늘 보여요)
   };
   const labels = [];
   const nameMarks = [];
@@ -299,7 +300,8 @@ let si = 5;
     g.fillStyle = "#000"; g.beginPath(); g.arc(64, 64, 34, 0, Math.PI * 2); g.fill();
     return new THREE.CanvasTexture(c);
   })();
-  function bhSprite(scene, v, size) {
+  function bhSprite() { return null; }   // 예전 스티커 모양은 3D 모형(bh 단계)으로 바뀌었어요
+  function bhSpriteOld(scene, v, size) {
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: bhTex, sizeAttenuation: false, depthWrite: false, transparent: true }));
     sp.scale.setScalar(size || 0.035); sp.position.copy(v); sp.renderOrder = 3; scene.add(sp); nameMarks.push(sp); return sp;
   }   // 이름표를 대신하는 점 (가장 먼 천체, M87, 외계행성, 성운): 이름과 함께 켜고 꺼요
@@ -1102,13 +1104,14 @@ let si = 5;
     return 0;
   }
   function nearLv(o) {
+    if (o.layer === "bh") return Math.log10(o.rh * 30);   // 강착 원반이 눈앞에 꽉 차게
     if (o.layer === "solar") { const r = realR(o); return r > 0 ? Math.max(MIN_LOG, Math.log10(10 * r * L.solar.unit)) : logD - 1.5; }
     const sh = L[o.layer].show; return Math.max(sh[1] + 0.15, Math.min(logD - 1.2, sh[2] - 0.3));
   }
-  function goNear(o) { if (!o) return; pushView(); focus = o; flyOff.set(0, 0, 0); targetLogD = nearLv(o); }
+  function goNear(o) { if (!o) return; if (o.twin) o = o.twin; pushView(); if (o.layer === "bh") { focus = null; flyOff.copy(o.pos); targetLogD = nearLv(o); return; } focus = o; flyOff.set(0, 0, 0); targetLogD = nearLv(o); }
   // ===== VR 확대 기준: 은하·태양계 안(logD < 6)에서는 "내가 있는 자리"를 기준으로 =====
   // 내 눈 위치는 그대로 두고, 세상이 내 둘레로 커지거나 작아져요. 우주 전체를 볼 때는 예전처럼 가운데를 기준으로
-  let eyeZoom = true;
+  let eyeZoom = false;   // 기본은 가운데 기준, 옵션으로 내 자리 기준
   function zoomTo(nl) {
     nl = Math.min(11.3, Math.max(MIN_LOG, nl));
     if (vrOn && eyeZoom) {   // 어느 크기에서든 내 자리 기준
@@ -1122,6 +1125,62 @@ let si = 5;
   window.__goNear = goNear; window.__pushView = () => pushView();
   let logD = -3.0, targetLogD = null, yaw = 0.6, pitch = 0.9, on = false;
   const fade = (x, [a, b, c, d]) => x <= a || x >= d ? 0 : x < b ? (x - a) / (b - a) : x > c ? (d - x) / (d - c) : 1;
+  // ===== 블랙홀 3D 모형: 까만 그림자 + 납작한 강착 원반(공간에 고정) + 빛 고리 =====
+  // 크기는 실제 사건의 지평선 반지름(태양 질량 × 2.95 km). 멀리서는 최소 30픽셀로 보여요
+  const BH_MASS = [["가이아 BH1", 9.6], ["가이아 BH2", 8.9], ["가이아 BH3", 33], ["백조자리 X-1", 21], ["V404", 9], ["A0620", 6.6], ["GRS 1915", 12],
+    ["궁수자리 A*", 4.3e6], ["M31*", 1.4e8], ["M87*", 6.5e9], ["3C 273", 8.9e8], ["TON 618", 4e10]];
+  const BH_RANGE = m => m < 100 ? [0.5, 5.2] : m < 1e7 ? [2.5, 6.4] : m < 1e9 ? (m < 5e8 ? [5.6, 7.8] : [8.3, 11.5]) : m < 1e10 ? [7.4, 9.4] : [8.5, 11.5];
+  const bhDiskTex = (() => {
+    const c = document.createElement("canvas"); c.width = c.height = 512; const g = c.getContext("2d");
+    const gr = g.createRadialGradient(256, 256, 0, 256, 256, 256);
+    gr.addColorStop(0, "rgba(0,0,0,0)"); gr.addColorStop(0.24, "rgba(0,0,0,0)"); gr.addColorStop(0.26, "rgba(255,250,235,1)");
+    gr.addColorStop(0.36, "rgba(255,205,120,.95)"); gr.addColorStop(0.6, "rgba(255,130,40,.55)"); gr.addColorStop(0.85, "rgba(200,60,10,.18)"); gr.addColorStop(1, "rgba(120,20,0,0)");
+    g.fillStyle = gr; g.fillRect(0, 0, 512, 512);
+    // 가스의 소용돌이 줄무늬
+    const rnd = mulberry(77); g.globalCompositeOperation = "destination-out";
+    for (let k = 0; k < 140; k++) { const r = 70 + rnd() * 180, a = rnd() * Math.PI * 2; g.strokeStyle = `rgba(0,0,0,${0.08 + rnd() * 0.18})`; g.lineWidth = 1 + rnd() * 3; g.beginPath(); g.arc(256, 256, r, a, a + 0.4 + rnd() * 1.6); g.stroke(); }
+    // 다가오는 쪽이 더 밝아요 (한쪽이 더 밝게)
+    g.globalCompositeOperation = "source-atop"; const lg = g.createLinearGradient(0, 0, 512, 0);
+    lg.addColorStop(0, "rgba(255,255,255,.35)"); lg.addColorStop(0.5, "rgba(255,255,255,0)"); lg.addColorStop(1, "rgba(0,0,0,.45)"); g.fillStyle = lg; g.fillRect(0, 0, 512, 512);
+    return new THREE.CanvasTexture(c);
+  })();
+  const bhRingTex = (() => {
+    const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d");
+    const gr = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+    gr.addColorStop(0, "rgba(0,0,0,0)"); gr.addColorStop(0.36, "rgba(0,0,0,0)"); gr.addColorStop(0.4, "rgba(255,240,210,1)"); gr.addColorStop(0.45, "rgba(255,170,80,.6)");
+    gr.addColorStop(0.62, "rgba(255,120,40,.15)"); gr.addColorStop(1, "rgba(255,80,0,0)");
+    g.fillStyle = gr; g.fillRect(0, 0, 256, 256); return new THREE.CanvasTexture(c);
+  })();
+  const BHM = [];
+  function buildBH() {
+    const sunNow = sunGalPos(gT), seen = new Set(), rnd = mulberry(909);
+    for (const o of labels.filter(x => x.el.classList.contains("bh") && x.layer !== "bh")) {
+      const name = plain(o.full || o.el.textContent);
+      const mm = BH_MASS.find(([k]) => name.startsWith(k) || name.includes(k)); if (!mm) continue;
+      const v = o.layer === "stars" ? o.pos.clone() : o.layer === "galaxy" ? o.pos.clone().sub(sunNow) : o.layer === "local" ? o.pos.clone().sub(GAL_SUN) : o.pos.clone().multiplyScalar(1e6);
+      o.maxLog = -99;   // 예전 이름표는 숨기고, 3D 모형 쪽 이름표를 써요
+      if (seen.has(mm[0])) { o.twin = BHM.find(b => b.key === mm[0]).lab; continue; } seen.add(mm[0]);
+      const rh = mm[1] * 2.95 / 9.4607e12;   // 사건의 지평선 반지름 (광년)
+      const grp = new THREE.Group(); grp.position.copy(v);
+      const shadow = new THREE.Mesh(new THREE.SphereGeometry(rh, 48, 24), new THREE.MeshBasicMaterial({ color: 0x000000 }));
+      const disk = new THREE.Mesh(new THREE.RingGeometry(rh * 2.9, rh * 12, 128, 1), new THREE.MeshBasicMaterial({ map: bhDiskTex, transparent: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
+      disk.rotation.set(Math.PI / 2 + (rnd() - 0.5) * 0.9, rnd() * Math.PI, (rnd() - 0.5) * 0.5);   // 원반은 공간에 고정돼요
+      const ring = new THREE.Sprite(new THREE.SpriteMaterial({ map: bhRingTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+      ring.scale.setScalar(rh * 6.6);   // 빛이 블랙홀을 돌아 나오는 고리 (어느 쪽에서 봐도 둥근 고리)
+      shadow.renderOrder = 1; disk.renderOrder = 2; ring.renderOrder = 3;
+      grp.add(shadow, disk, ring); L.bh.s.add(grp);
+      const nl = lab("bh", o.full, v, "bh", BH_RANGE(mm[1])[1]); nl.minLog0 = BH_RANGE(mm[1])[0]; nl.minLog = nl.minLog0; nl.rh = rh;
+      o.twin = nl; BHM.push({ key: mm[0], grp, rh, lab: nl });
+    }
+  }
+  function updateBH(cam, H) {
+    const px = 2 * Math.tan(cam.fov * Math.PI / 360) / H, D = 10 ** logD;
+    for (const b of BHM) {
+      const dist = cam.position.distanceTo(b.grp.position), outer = b.rh * 12;
+      b.grp.scale.setScalar(Math.max(1, 30 * dist * px / outer));
+      b.lab.minLog = b.grp.position.distanceTo(flySm) < D * 60 ? -99 : b.lab.minLog0;   // 가까이 와 있으면 언제나 이름이 보여요
+    }
+  }
   function layerOpacity(obj, op) { obj.traverse(o => { if (o.material) { if (o.material.userData.base === undefined) o.material.userData.base = o.material.opacity; o.material.opacity = o.material.userData.base * op; } }); }
   // 돌리는 방향은 은하 원반 기준: pitch가 90°에 가까우면 은하를 위에서 내려다봐요
   const dirV = () => new THREE.Vector3().addScaledVector(GX, Math.cos(pitch) * Math.cos(yaw)).addScaledVector(GY, Math.cos(pitch) * Math.sin(yaw)).addScaledVector(GZ, Math.sin(pitch));
@@ -1154,6 +1213,7 @@ let si = 5;
       // (화면에서는 우리은하를 볼 때 은하 중심 쪽으로 옮겨서 보여 줘요)
       if (key === "galaxy") tgt = vrOn ? sunNow.clone() : sunNow.clone().multiplyScalar(1 - gk);
       if (key === "local" && vrOn) tgt = GAL_SUN.clone();
+      if (key === "bh") { if (!BHM.length) buildBH(); tgt = vrOn ? new THREE.Vector3() : sunNow.clone().multiplyScalar(-gk); }
       if (!tgtCurs[key]) tgtCurs[key] = tgt.clone();
       tgtCurs[key].lerp(focus && focus.layer === key ? focus.pos : tgt, 0.12); tgt = tgtCurs[key].clone();   // 고른 천체를 중심으로
       if (key !== "sky" && flySm.lengthSq() > 0) tgt.addScaledVector(flySm, 1 / ly.unit);   // VR에서 날아간 만큼 중심을 옮겨요 (바로 따라가요)
@@ -1167,6 +1227,7 @@ let si = 5;
       cam.near = d * 1e-4; cam.far = d * 1e4; cam.updateProjectionMatrix();
       }
       layerOpacity(ly.s, op);
+      if (key === "bh") updateBH(cam, H);
       if (inXR && vrDbg === 3) { cam.updateMatrixWorld(); ly.cam = cam.clone(); continue; }   // 진단 3: 아무것도 그리지 않아요
       if (inXR && vrDbg === 2) ly.s.traverse(o => { if (o.isLine || o.isMesh) { if (o.userData._dv === undefined) o.userData._dv = o.visible; o.visible = false; } });
       else ly.s.traverse(o => { if (o.userData._dv !== undefined) { o.visible = o.userData._dv; delete o.userData._dv; } });
@@ -1181,7 +1242,7 @@ let si = 5;
     // 이름표
     for (const o of labels) {
       const ly = L[o.layer]; o.vis = false;
-      if (!ly.op || ly.op < 0.25 || logD > o.maxLog) { o.el.style.display = "none"; continue; }
+      if (!ly.op || ly.op < 0.25 || logD > o.maxLog || (o.minLog !== undefined && logD < o.minLog)) { o.el.style.display = "none"; continue; }
       const v = o.pos.clone().project(ly.cam);
       if (v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1) { o.el.style.display = "none"; continue; }
       o.el.style.display = "block"; o.el.style.opacity = ly.op;
@@ -1238,7 +1299,7 @@ let si = 5;
         if (focus !== best) pushView();
         const isModel = best.el.classList.contains("model");
         const isHome = best.el.classList.contains("here") && best.el.textContent !== "지구";
-        if (!isModel && best.layer !== "sky") focus = isHome ? null : best;
+        if (!isModel && best.layer !== "sky" && best.layer !== "bh" && !best.twin) focus = isHome ? null : best;
         if (window.__infoAt) window.__infoAt(best);
       } else if ($("cosCard")) $("cosCard").classList.remove("on");
     }
@@ -1704,7 +1765,7 @@ let si = 5;
     const g = menuCv.getContext("2d"), F = "'Apple SD Gothic Neo','Noto Sans KR',sans-serif";
     g.clearRect(0, 0, 1024, 1280);
     g.fillStyle = "rgba(14,16,24,.93)"; g.beginPath(); g.roundRect ? g.roundRect(0, 0, 1024, menuH, 30) : g.rect(0, 0, 1024, menuH); g.fill();
-    g.textBaseline = "middle"; g.fillStyle = "#6f7f9c"; g.font = "400 24px sans-serif"; g.textAlign = "right"; g.fillText("메뉴 v9", 1000, 48);
+    g.textBaseline = "middle"; g.fillStyle = "#6f7f9c"; g.font = "400 24px sans-serif"; g.textAlign = "right"; g.fillText("메뉴 v10", 1000, 48);
     menuItems.forEach((it, i) => {
       if (it.hd) { g.fillStyle = "#9fb4d8"; g.font = "700 34px " + F; g.textAlign = "left"; g.fillText(it.hd, 24, it.y + 28); return; }
       const on = it.tog && it.tog.classList.contains("on");
@@ -2111,6 +2172,8 @@ let si = 5;
     window.__pushView && window.__pushView();
     focus = b.dataset.focus === "earth" ? earthLab() : b.dataset.go ? (findLab(b.dataset.go) || null) : null;
     flyOff.set(0, 0, 0); targetLogD = +b.dataset.lv;
+    if (focus && focus.twin) focus = focus.twin;
+    if (focus && focus.layer === "bh") { window.__goNear(focus); focus = null; }   // 블랙홀: 그 자리로 날아가 강착 원반 앞까지
     $("cosGo").classList.remove("on"); $("cGoB").classList.remove("on");
     toast(b.textContent.replace(/^[^가-힣A-Za-z]+/, "") + "(으)로 가요", 1600);
   });
