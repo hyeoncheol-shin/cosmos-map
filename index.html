@@ -1176,7 +1176,7 @@ let si = 5;
       // 제트: 거대 블랙홀과 마이크로퀘이사는 원반 위아래로 빛줄기를 뿜어요 (아주 가는 빛줄기, 지평선의 110배 길이로)
       const JET = ["M87*", "3C 273", "TON 618", "GRS 1915", "백조자리 X-1"];
       if (JET.includes(mm[0])) for (const sgn of [1, -1]) {
-        const Lj = rh * 110, jet = new THREE.Mesh(new THREE.CylinderGeometry(rh * 0.22, rh * 0.08, Lj, 16, 1, true), new THREE.MeshBasicMaterial({ map: jetTex, transparent: true, opacity: 0.85, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
+        const Lj = rh * 110, jet = new THREE.Mesh(new THREE.CylinderGeometry(rh * 0.18, rh * 0.06, Lj, 16, 1, true), new THREE.MeshBasicMaterial({ map: jetTex, transparent: true, opacity: 0.3, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
         jet.rotation.x = sgn * Math.PI / 2; jet.position.z = sgn * Lj / 2; jet.renderOrder = 2; pivot.add(jet);
       }
       const ring = new THREE.Sprite(new THREE.SpriteMaterial({ map: bhRingTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
@@ -1825,7 +1825,7 @@ let si = 5;
     const g = menuCv.getContext("2d"), F = "'Apple SD Gothic Neo','Noto Sans KR',sans-serif";
     g.clearRect(0, 0, 1024, 1280);
     g.fillStyle = "rgba(14,16,24,.93)"; g.beginPath(); g.roundRect ? g.roundRect(0, 0, 1024, menuH, 30) : g.rect(0, 0, 1024, menuH); g.fill();
-    g.textBaseline = "middle"; g.fillStyle = "#6f7f9c"; g.font = "400 24px sans-serif"; g.textAlign = "right"; g.fillText("메뉴 v15", 1000, 48);
+    g.textBaseline = "middle"; g.fillStyle = "#6f7f9c"; g.font = "400 24px sans-serif"; g.textAlign = "right"; g.fillText("메뉴 v16", 1000, 48);
     menuItems.forEach((it, i) => {
       if (it.hd) { g.fillStyle = "#9fb4d8"; g.font = "700 34px " + F; g.textAlign = "left"; g.fillText(it.hd, 24, it.y + 28); return; }
       const on = it.tog && it.tog.classList.contains("on");
