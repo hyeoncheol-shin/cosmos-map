@@ -201,6 +201,17 @@ let si = 5;
       <button data-lv="-12.1" data-go="류구">류구</button>
       <button data-lv="-12.4" data-go="베누">베누</button>
       <button data-lv="-12.5" data-go="아포피스">아포피스</button>
+      <b>혜성</b>
+      <button data-lv="-4.4" data-go="핼리">핼리 혜성</button>
+      <button data-lv="-4.6" data-go="엔케">엔케 혜성</button>
+      <button data-lv="-4.4" data-go="추류모프">67P (로제타)</button>
+      <button data-lv="-4.4" data-go="템펠">템펠 1</button>
+      <button data-lv="-4.2" data-go="폰스-브룩스">폰스-브룩스</button>
+      <button data-lv="-4.2" data-go="스위프트-터틀">스위프트-터틀</button>
+      <button data-lv="-4.2" data-go="헤일-밥">헤일-밥</button>
+      <button data-lv="-4.2" data-go="네오와이즈">네오와이즈</button>
+      <button data-lv="-4.2" data-go="쯔진산">쯔진산-아틀라스</button>
+      <button data-lv="-4.2" data-go="3I">3I/아틀라스 (성간)</button>
       <b>우주망원경</b>
       <button data-lv="-13.9" data-go="허블">허블</button>
       <button data-lv="-13.7" data-go="제임스 웹">제임스 웹</button>
@@ -499,7 +510,57 @@ let si = 5;
     const t4 = (jL + 60) * D, t5 = (jL - 60) * D;
     BELT.lab4.pos.copy(ecl2eq(5.2 * Math.cos(t4), 5.2 * Math.sin(t4), 0)); BELT.lab5.pos.copy(ecl2eq(5.2 * Math.cos(t5), 5.2 * Math.sin(t5), 0));
   }
-  function updateAsts(T) { updateBelt(T); for (const a of ASTS) { const h = helio(a.el, a.rt, T), v = ecl2eq(h[0], h[1], h[2]); a.ball.position.copy(v); a.lab.pos.copy(v); } }
+  // ===== 혜성: NASA JPL 실제 궤도 (근일점 거리 q, 이심률 e, 기울기 i, 승교점 Ω, 근일점 인수 ω, 근일점 통과 시각 tp) =====
+  // 해에 가까워지면 꼬리가 자라요: 파란 이온 꼬리는 해와 정반대로 곧게, 노란 먼지 꼬리는 지나온 길 쪽으로 살짝 휘어요
+  const tailTex = (c1, c2) => {
+    const c = document.createElement("canvas"); c.width = 32; c.height = 256; const g = c.getContext("2d"), gr = g.createLinearGradient(0, 256, 0, 0);
+    gr.addColorStop(0, c1); gr.addColorStop(0.3, c2); gr.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = gr; g.fillRect(0, 0, 32, 256); return new THREE.CanvasTexture(c);
+  };
+  const comaTex = (() => { const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d"), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(0.2, "rgba(220,240,255,.6)"); gr.addColorStop(0.5, "rgba(170,210,255,.15)"); gr.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })();
+  const ionTex = tailTex("rgba(170,210,255,.9)", "rgba(110,160,255,.35)"), dustTex = tailTex("rgba(255,240,200,.8)", "rgba(240,210,150,.25)");
+  const COMETS = [   // [이름, e, q(AU), i, Ω, ω, tp(JD)]
+    ["핼리 혜성 (1P)", 0.968, 0.575, 162, 59.1, 112, 2446469.974], ["엔케 혜성 (2P)", 0.847, 0.339, 11.3, 334, 187, 2460240.052],
+    ["추류모프-게라시멘코 (67P, 로제타)", 0.641, 1.24, 7.04, 50.1, 12.8, 2457247.589], ["템펠 1 (9P, 딥 임팩트)", 0.51, 1.54, 10.5, 68.8, 179, 2457603.072],
+    ["폰스-브룩스 (12P)", 0.955, 0.781, 74.2, 256, 199, 2460421.631], ["스위프트-터틀 (109P, 페르세우스 유성우)", 0.963, 0.96, 113, 139, 153, 2448968.5],
+    ["헤일-밥 혜성", 0.995, 0.891, 89.3, 283, 130, 2450537.135], ["네오와이즈 혜성", 0.999, 0.295, 129, 61, 37.3, 2459034.179],
+    ["쯔진산-아틀라스 혜성", 1.0001, 0.391, 139, 21.6, 308, 2460581.241], ["3I/아틀라스 (성간 혜성)", 6.12, 1.35, 175, 323, 129, 2460977.942]
+  ].map(([n, e, q, i, O, w, tp]) => {
+    const D = Math.PI / 180, co = Math.cos(w * D), so = Math.sin(w * D), cO = Math.cos(O * D), sO = Math.sin(O * D), cI = Math.cos(i * D), sI = Math.sin(i * D);
+    const rot = (x, y) => ecl2eq((co * cO - so * sO * cI) * x + (-so * cO - co * sO * cI) * y, (co * sO + so * cO * cI) * x + (-so * sO + co * cO * cI) * y, (so * sI) * x + (co * sI) * y);
+    // 궤도 선: 참근점 이각으로 촘촘히 (해 근처가 정확하게), 아주 먼 곳(100 AU 밖)은 그리지 않아요
+    const pts = [], nuMax = e < 1 ? Math.PI : Math.acos(-1 / e) - 0.02;
+    for (let k = 0; k <= 720; k++) { const nu = -nuMax + 2 * nuMax * k / 720, r = q * (1 + e) / (1 + e * Math.cos(nu)); if (r > 0 && r < 100) pts.push(rot(r * Math.cos(nu), r * Math.sin(nu))); }
+    const orb = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x7fc8d8, transparent: true, opacity: 0.35 }));
+    orb.userData.orbit = true; L.solar.s.add(orb);
+    const coma = new THREE.Sprite(new THREE.SpriteMaterial({ map: comaTex, color: 0xcfeaff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+    const mk = (tex, r0) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r0, 0.002, 1, 16, 1, true), new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })); m.frustumCulled = false; L.solar.s.add(m); return m; };
+    L.solar.s.add(coma);
+    return { n, e, q, tp, rot, coma, ion: mk(ionTex, 0.04), dust: mk(dustTex, 0.16), lab: lab("solar", n, new THREE.Vector3(), "", -1.8), prev: new THREE.Vector3() };
+  });
+  const cometPos = (c, jd) => {
+    const a = c.q / Math.abs(1 - c.e), M = 0.01720209895 / Math.pow(a, 1.5) * (jd - c.tp);   // 평균 근점 이각 (라디안)
+    if (c.e < 1) { let E = M; for (let k = 0; k < 30; k++) E -= (E - c.e * Math.sin(E) - M) / (1 - c.e * Math.cos(E)); return c.rot(a * (Math.cos(E) - c.e), a * Math.sqrt(1 - c.e * c.e) * Math.sin(E)); }
+    let H = Math.asinh(M / c.e); for (let k = 0; k < 40; k++) H -= (c.e * Math.sinh(H) - H - M) / (c.e * Math.cosh(H) - 1);
+    return c.rot(a * (c.e - Math.cosh(H)), a * Math.sqrt(c.e * c.e - 1) * Math.sinh(H));
+  };
+  const Y = new THREE.Vector3(0, 1, 0);
+  function updateComets(jd) {
+    const w = 10 ** logD * LY_AU / 900;   // 대략 1픽셀 크기 (AU)
+    for (const c of COMETS) {
+      const p = cometPos(c, jd), r = p.length(), u = p.clone().divideScalar(r);
+      const v = cometPos(c, jd + 0.5).sub(p).normalize();   // 지금 날아가는 방향
+      c.lab.pos.copy(p); c.coma.position.copy(p);
+      c.coma.scale.setScalar(Math.max(w * 10, r < 5 ? 0.002 / r : 0));
+      const Lt = r < 5 ? Math.min(1.2, 0.3 / (r * r)) : 0;   // 해에 가까울수록 긴 꼬리 (최대 1.2 AU)
+      for (const [m, dir, len] of [[c.ion, u, Lt], [c.dust, u.clone().addScaledVector(v, -0.45).normalize(), Lt * 0.75]]) {
+        m.visible = len > 0.003;
+        if (!m.visible) continue;
+        m.quaternion.setFromUnitVectors(Y, dir); m.scale.set(len, len, len); m.position.copy(p).addScaledVector(dir, len / 2);
+      }
+    }
+  }
+  function updateAsts(T) { updateBelt(T); updateComets(T * 36525 + 2451545); for (const a of ASTS) { const h = helio(a.el, a.rt, T), v = ecl2eq(h[0], h[1], h[2]); a.ball.position.copy(v); a.lab.pos.copy(v); } }
 
   // ===== 우주망원경 모양 (실제 크기, 멀리서는 잘 보이게 키워요) =====
   const M_AU = KM_AU / 1000;
@@ -1825,7 +1886,7 @@ let si = 5;
     const g = menuCv.getContext("2d"), F = "'Apple SD Gothic Neo','Noto Sans KR',sans-serif";
     g.clearRect(0, 0, 1024, 1280);
     g.fillStyle = "rgba(14,16,24,.93)"; g.beginPath(); g.roundRect ? g.roundRect(0, 0, 1024, menuH, 30) : g.rect(0, 0, 1024, menuH); g.fill();
-    g.textBaseline = "middle"; g.fillStyle = "#6f7f9c"; g.font = "400 24px sans-serif"; g.textAlign = "right"; g.fillText("메뉴 v17", 1000, 48);
+    g.textBaseline = "middle"; g.fillStyle = "#6f7f9c"; g.font = "400 24px sans-serif"; g.textAlign = "right"; g.fillText("메뉴 v18", 1000, 48);
     menuItems.forEach((it, i) => {
       if (it.hd) { g.fillStyle = "#9fb4d8"; g.font = "700 34px " + F; g.textAlign = "left"; g.fillText(it.hd, 24, it.y + 28); return; }
       const on = it.tog && it.tog.classList.contains("on");
@@ -2036,6 +2097,16 @@ let si = 5;
     { k: ["데네브"], t: "데네브", d: "백조자리 꼬리의 아주 밝은 초거성이에요. 2,600광년이나 떨어져 있는데도 밝게 보이니, 실제로는 태양보다 수만 배 밝아요. 여름철 대삼각형의 한 별이에요." },
     { k: ["방패자리 UY"], t: "방패자리 UY", d: "한때 가장 큰 별로 꼽혔던 붉은 초거성이에요. 태양보다 지름이 수백 배에서 천 배쯤 큰 것으로 추정해요." },
     { k: ["가이아 BH1"], t: "가이아 BH1", d: "2022년 가이아 위성이 찾은, 지구에서 가장 가까운 블랙홀 중 하나예요. 태양 비슷한 별이 그 주위를 돌아서 찾았어요. 블랙홀 자체는 빛을 내지 않아요." },
+    { k: ["핼리 혜성"], t: "핼리 혜성 (1P/Halley)", q: "Halley comet", d: "약 76년마다 돌아오는 가장 유명한 혜성이에요. 마지막으로 1986년에 왔고, 다음은 2061년이에요. 해와 반대 방향으로 돌아요." },
+    { k: ["엔케 혜성"], t: "엔케 혜성 (2P/Encke)", q: "comet Encke", d: "약 3.3년마다 해를 한 바퀴 돌아요. 알려진 혜성 중 주기가 가장 짧은 편이에요." },
+    { k: ["추류모프-게라시멘코"], t: "추류모프-게라시멘코 혜성 (67P)", q: "Rosetta comet 67P", d: "유럽의 로제타 탐사선이 2014~2016년 따라다니며 착륙선 필레를 내려보낸 혜성이에요. 고무 오리처럼 생겼어요." },
+    { k: ["템펠 1"], t: "템펠 1 혜성 (9P)", q: "Tempel 1 Deep Impact", d: "2005년 NASA 딥 임팩트 탐사선이 충돌체를 부딪쳐 혜성 속을 들여다본 혜성이에요." },
+    { k: ["폰스-브룩스"], t: "폰스-브룩스 혜성 (12P)", q: "comet Pons-Brooks", d: "약 71년마다 돌아와요. 2024년 4월 해에 가장 가까이 왔고, 갑자기 밝아질 때 뿔 같은 모양이 생겨 '악마 혜성'이라는 별명이 붙었어요." },
+    { k: ["스위프트-터틀"], t: "스위프트-터틀 혜성 (109P)", q: "comet Swift-Tuttle", d: "약 133년 주기 혜성으로, 매년 8월 페르세우스 유성우를 만드는 부스러기의 주인이에요. 다음 방문은 2126년이에요." },
+    { k: ["헤일-밥 혜성"], t: "헤일-밥 혜성 (C/1995 O1)", q: "Hale-Bopp comet", d: "1997년 1년 넘게 맨눈으로 보인 20세기의 대혜성이에요. 다음에 돌아오기까지 2천 년이 넘게 걸려요." },
+    { k: ["네오와이즈 혜성"], t: "네오와이즈 혜성 (C/2020 F3)", q: "comet NEOWISE", d: "2020년 여름 저녁 하늘에서 맨눈으로 보인 혜성이에요. 다음에 오기까지 수천 년이 걸려요." },
+    { k: ["쯔진산-아틀라스 혜성"], t: "쯔진산-아틀라스 혜성 (C/2023 A3)", q: "comet Tsuchinshan-ATLAS", d: "2024년 10월 해 질 녘 하늘에 긴 꼬리를 그리며 밝게 보인 혜성이에요." },
+    { k: ["3I/아틀라스"], t: "3I/아틀라스 (C/2025 N1)", q: "3I ATLAS interstellar comet", d: "2025년 7월 발견된 세 번째 성간 천체예요. 태양계 밖 다른 별 근처에서 와서, 해를 한 번 스치고 다시 영영 떠나가요." },
     { k: ["가이아 BH2"], t: "가이아 BH2", q: "gaia black hole", d: "2023년 가이아 위성이 별의 흔들림만 보고 찾은 '조용한' 블랙홀이에요. 태양의 약 9배 무게예요." },
     { k: ["A0620-00"], t: "A0620-00 (외뿔소자리 V616)", q: "black hole x-ray binary", d: "1975년 X선이 갑자기 밝아져서 찾은 블랙홀이에요. 가까운 블랙홀 중 하나예요 (약 3,300광년)." },
     { k: ["GRS 1915+105"], t: "GRS 1915+105", q: "microquasar jet", d: "블랙홀이 가스를 거의 빛의 속도로 뿜어내는 '작은 퀘이사'예요. 제트가 빛보다 빠른 것처럼 보이는 착시로 유명해요." },
