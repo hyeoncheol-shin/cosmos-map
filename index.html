@@ -230,6 +230,7 @@ let si = 5;
     <button id="cCmb">우주 배경 복사</button>
     <button id="cReal">태양계 실제 크기</button>
     <button id="cMul" class="on" title="실제보다 크게 그린 천체 옆에 몇 배로 키웠는지 보여 줘요">크기 배율 표시</button>
+    <button id="cVrScale" title="VR에서 천체를 얼마나 멀리·크게 느끼게 할지 (보이는 각도는 같아요)">VR 크기 느낌: 크게 (20m)</button>
     <button id="cEye" title="VR에서 확대·축소할 때 내가 있는 자리를 기준으로 해요">VR 확대: 내 자리 기준</button>
   </div>
   <div id="cosTime"><button id="cgBack">⏪</button><button id="cgNow">지금</button><button id="cgFwd">⏩</button><span id="cosTimeLab"></span></div>
@@ -1715,8 +1716,12 @@ let si = 5;
   applyName(); applyLine(); applyOrbit();
   // ===== VR (메타 퀘스트 등 WebXR): 우주가 눈앞 2m 거리에 떠 있어요 =====
   // 오른쪽 스틱: 돌리기 · 왼쪽 스틱 위아래: 확대·축소 · 고개를 움직이면 입체로 둘러볼 수 있어요
-  const xrCam = new THREE.PerspectiveCamera(70, 1, 0.05, 1e4);   // VR 전용 카메라: three.js가 머리 위치로 덮어써도 데스크톱 카메라(cam)는 그대로
-  const VR_DIST = 2.0;   // (SKY_R는 별자리 쪽에 있어요)                                       // 지금 보는 중심이 눈앞 2m에 오게
+  const xrCam = new THREE.PerspectiveCamera(70, 1, 0.05, 1e7);   // VR 전용 카메라: three.js가 머리 위치로 덮어써도 데스크톱 카메라(cam)는 그대로
+  // VR 크기 느낌: 지금 보는 중심을 눈앞 몇 m에 둘지. 보이는 각도(시야에서 차지하는 크기)는 같아도,
+  // 2m면 두 눈이 "가까운 모형"으로 느끼고, 수십~수백 m면 "멀리 있는 거대한 것"으로 느껴요
+  const VR_SCALES = [[2, "모형 (2m)"], [20, "크게 (20m)"], [200, "거대 (200m)"]];
+  let vrScaleI = 1, VR_DIST = VR_SCALES[vrScaleI][0];
+  window.__vrScale = () => { vrScaleI = (vrScaleI + 1) % VR_SCALES.length; VR_DIST = VR_SCALES[vrScaleI][0]; return VR_SCALES[vrScaleI][1]; };
   const vrAnchor = new THREE.Matrix4().makeTranslation(0, 1.5, 0);
   let vrOn = false;
   const vrMats = { inv: new THREE.Matrix4(), s: new THREE.Matrix4(), m: new THREE.Matrix4() };
@@ -1749,7 +1754,7 @@ let si = 5;
       const show = vrOn && vrDbg === 0 && o.vis && nameOn && $("cosLabels").style.visibility !== "hidden";
       if (!show) { if (o._spr) o._spr.visible = false; continue; }
       // 2m 앞에서 글자 높이 약 3.5cm. 밤하늘(sky)은 400m 밖 구에 그리니 같은 크기로 보이게 7m 높이로
-      const sp = vrLabel(o), h = o.layer === "sky" ? 0.0175 * SKY_R : 0.035 * (D / L[o.layer].unit) / VR_DIST;
+      const sp = vrLabel(o), h = o.layer === "sky" ? 0.0175 * SKY_R : 0.0175 * (D / L[o.layer].unit);   // 중심 거리에서 늘 시야의 약 1°
       sp.visible = true; sp.position.copy(o.pos); sp.scale.set(h * sp.userData.aspect, h, 1);
       sp.material.opacity = L[o.layer].op || 1;
     }
@@ -1877,7 +1882,7 @@ let si = 5;
     sec("🧭 이동");
     row([...document.querySelectorAll("#cosGo [data-lv], #cosGo [data-tour]")].map(b => ({ t: b.textContent.trim(), close: true, run: () => { if (b.dataset.tour) vrToast("▶ " + window.__tourNext()); else { b.click(); vrToast(b.textContent.trim() + "(으)로 이동"); } } })));
     sec("⚙ 보기");
-    row([...document.querySelectorAll("#cosOpt button")].map(b => ({ t: b.textContent.trim(), tog: b, run: () => b.click() })));
+    row([...document.querySelectorAll("#cosOpt button")].map(b => ({ t: b.textContent.trim(), tog: b, run() { b.click(); this.t = b.textContent.trim(); if (b.id === "cVrScale") vrToast(this.t); } })));
     sec("⏱ 시간");
     row([{ t: "⏪ 뒤로", run: () => vrTime(-1) }, { t: "⏺ 지금", run: () => vrTime(0) }, { t: "⏩ 앞으로", run: () => vrTime(1) }, { t: "↩ 되돌리기", close: true, run: () => vrToast(window.__back()) }, { t: "✕ 닫기", close: true, run: () => {} }]);
     menuH = y;
@@ -1886,7 +1891,7 @@ let si = 5;
     const g = menuCv.getContext("2d"), F = "'Apple SD Gothic Neo','Noto Sans KR',sans-serif";
     g.clearRect(0, 0, 1024, 1280);
     g.fillStyle = "rgba(14,16,24,.93)"; g.beginPath(); g.roundRect ? g.roundRect(0, 0, 1024, menuH, 30) : g.rect(0, 0, 1024, menuH); g.fill();
-    g.textBaseline = "middle"; g.fillStyle = "#6f7f9c"; g.font = "400 24px sans-serif"; g.textAlign = "right"; g.fillText("메뉴 v18", 1000, 48);
+    g.textBaseline = "middle"; g.fillStyle = "#6f7f9c"; g.font = "400 24px sans-serif"; g.textAlign = "right"; g.fillText("메뉴 v19", 1000, 48);
     menuItems.forEach((it, i) => {
       if (it.hd) { g.fillStyle = "#9fb4d8"; g.font = "700 34px " + F; g.textAlign = "left"; g.fillText(it.hd, 24, it.y + 28); return; }
       const on = it.tog && it.tog.classList.contains("on");
@@ -2293,6 +2298,7 @@ let si = 5;
     if (best) openCard(photoFor(best), best); return !!best;
   };
   $("cMul").onclick = () => { const on = !$("cMul").classList.contains("on"); $("cMul").classList.toggle("on", on); window.__mulOn(on); toast(on ? "크기 배율 표시 켬" : "크기 배율 표시 끔", 1500); };
+  $("cVrScale").onclick = () => { const t = window.__vrScale(); $("cVrScale").textContent = "VR 크기 느낌: " + t; toast("VR 크기 느낌: " + t, 1800); };
   $("cEye").onclick = () => { const on = !$("cEye").classList.contains("on"); $("cEye").classList.toggle("on", on); window.__eyeZoom(on); toast(on ? "VR 확대: 내 자리 기준" : "VR 확대: 가운데 기준", 1800); };
   $("cReal").onclick = () => {
     realScale = !realScale; applyReal();
