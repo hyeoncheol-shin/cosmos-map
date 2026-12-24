@@ -230,7 +230,7 @@ let si = 5;
     <button id="cCmb">우주 배경 복사</button>
     <button id="cReal">태양계 실제 크기</button>
     <button id="cMul" class="on" title="실제보다 크게 그린 천체 옆에 몇 배로 키웠는지 보여 줘요">크기 배율 표시</button>
-    <button id="cVrScale" title="VR에서 천체를 얼마나 멀리·크게 느끼게 할지 (보이는 각도는 같아요)">VR 크기 느낌: 크게 (20m)</button>
+    <button id="cVrScale" title="VR에서 천체를 얼마나 멀리·크게 느끼게 할지 (보이는 각도는 같아요)">VR 크기 느낌: 자동</button>
     <button id="cEye" title="VR에서 확대·축소할 때 내가 있는 자리를 기준으로 해요">VR 확대: 내 자리 기준</button>
   </div>
   <div id="cosTime"><button id="cgBack">⏪</button><button id="cgNow">지금</button><button id="cgFwd">⏩</button><span id="cosTimeLab"></span></div>
@@ -1313,7 +1313,7 @@ let si = 5;
     const W = innerWidth, H = innerHeight;
     if (!inXR) { renderer.setSize(W, H, false); cam.aspect = W / H; cam.updateProjectionMatrix(); }
     if (!inXR) renderer.clear();
-    let xrFirst = true; stepFly();   // VR: 지우기는 three.js가 VR 화면에 직접 하도록 맡겨요 (첫 그림은 색+깊이, 다음부터는 깊이만)
+    let xrFirst = true; stepFly(); if (vrOn) stepVRDist();   // VR: 지우기는 three.js가 VR 화면에 직접 하도록 맡겨요 (첫 그림은 색+깊이, 다음부터는 깊이만)
     updateSolar();
     const sunNow = sunGalPos(gT); sunMark.position.copy(sunNow); sunLab.pos.copy(sunNow);
     const D = Math.pow(10, logD);   // 광년
@@ -1719,9 +1719,21 @@ let si = 5;
   const xrCam = new THREE.PerspectiveCamera(70, 1, 0.05, 1e7);   // VR 전용 카메라: three.js가 머리 위치로 덮어써도 데스크톱 카메라(cam)는 그대로
   // VR 크기 느낌: 지금 보는 중심을 눈앞 몇 m에 둘지. 보이는 각도(시야에서 차지하는 크기)는 같아도,
   // 2m면 두 눈이 "가까운 모형"으로 느끼고, 수십~수백 m면 "멀리 있는 거대한 것"으로 느껴요
-  const VR_SCALES = [[2, "모형 (2m)"], [20, "크게 (20m)"], [200, "거대 (200m)"]];
-  let vrScaleI = 1, VR_DIST = VR_SCALES[vrScaleI][0];
-  window.__vrScale = () => { vrScaleI = (vrScaleI + 1) % VR_SCALES.length; VR_DIST = VR_SCALES[vrScaleI][0]; return VR_SCALES[vrScaleI][1]; };
+  const VR_SCALES = [[0, "자동"], [2, "모형 (2m)"], [20, "크게 (20m)"], [200, "거대 (200m)"]];
+  let vrScaleI = 0, VR_DIST = 20;
+  // 자동: 은하·우주 전체는 손에 든 모형처럼(2m), 태양계·별 사이는 크게(20m), 행성·별·블랙홀 바로 앞은 거대하게(200m)
+  function autoVRDist() {
+    const D = 10 ** logD;
+    let ratio = 0;   // 눈앞 천체 반지름 ÷ 보는 거리: 클수록 "바로 앞에 커다란 천체"
+    if (focus && focus.layer === "solar") ratio = bodyR(focus) * L.solar.unit / D;
+    for (const b of BHM) if (b.grp.visible && b.grp.position.distanceTo(flySm) < D * 2) ratio = Math.max(ratio, (b.outer || b.rh * 12) * b.grp.scale.x / D);
+    const base = logD < 3.5 ? 20 : logD > 5 ? 2 : 20 * Math.pow(0.1, (logD - 3.5) / 1.5);
+    if (ratio <= 0.01) return base;
+    const t = Math.min(1, Math.log10(ratio / 0.01));   // 반지름이 거리의 1% → 0, 10% 이상 → 1
+    return Math.exp(Math.log(Math.max(base, 20)) * (1 - t) + Math.log(200) * t);
+  }
+  function stepVRDist() { if (VR_SCALES[vrScaleI][0] === 0) VR_DIST = Math.exp(Math.log(VR_DIST) + (Math.log(autoVRDist()) - Math.log(VR_DIST)) * 0.03); }   // 천천히 바뀌어요
+  window.__vrScale = () => { vrScaleI = (vrScaleI + 1) % VR_SCALES.length; if (VR_SCALES[vrScaleI][0]) VR_DIST = VR_SCALES[vrScaleI][0]; return VR_SCALES[vrScaleI][1]; };
   const vrAnchor = new THREE.Matrix4().makeTranslation(0, 1.5, 0);
   let vrOn = false;
   const vrMats = { inv: new THREE.Matrix4(), s: new THREE.Matrix4(), m: new THREE.Matrix4() };
@@ -1891,7 +1903,7 @@ let si = 5;
     const g = menuCv.getContext("2d"), F = "'Apple SD Gothic Neo','Noto Sans KR',sans-serif";
     g.clearRect(0, 0, 1024, 1280);
     g.fillStyle = "rgba(14,16,24,.93)"; g.beginPath(); g.roundRect ? g.roundRect(0, 0, 1024, menuH, 30) : g.rect(0, 0, 1024, menuH); g.fill();
-    g.textBaseline = "middle"; g.fillStyle = "#6f7f9c"; g.font = "400 24px sans-serif"; g.textAlign = "right"; g.fillText("메뉴 v19", 1000, 48);
+    g.textBaseline = "middle"; g.fillStyle = "#6f7f9c"; g.font = "400 24px sans-serif"; g.textAlign = "right"; g.fillText("메뉴 v20", 1000, 48);
     menuItems.forEach((it, i) => {
       if (it.hd) { g.fillStyle = "#9fb4d8"; g.font = "700 34px " + F; g.textAlign = "left"; g.fillText(it.hd, 24, it.y + 28); return; }
       const on = it.tog && it.tog.classList.contains("on");
